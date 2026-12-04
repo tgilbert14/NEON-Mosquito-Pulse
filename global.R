@@ -207,6 +207,16 @@ glow_badge <- function(label, color = "#7c52e0", glow = color)
 card_head <- function(icon, title, ...)
   bslib::card_header(class = "with-info", bsicons::bs_icon(icon), tags$span(class = "ch-title", " ", title), ...)
 fmt_int <- function(x) format(round(as.numeric(x)), big.mark = ",", trim = TRUE)
+# A percentage for display with one decimal. A share that is not exactly 100%
+# or 0% never prints as one ("100% female" with eight males in the catch).
+share_lab <- function(p) {
+  p <- as.numeric(p); out <- sprintf("%.1f%%", p)
+  out[!is.na(p) & p > 99.9 & p < 100] <- ">99.9%"
+  out[!is.na(p) & p > 0 & p < 0.1] <- "<0.1%"
+  out[!is.na(p) & p == 100] <- "100%"; out[!is.na(p) & p == 0] <- "0%"
+  out[is.na(p)] <- "n/a"
+  out
+}
 
 # temperature display — Fahrenheit (default, US audience) or Celsius. Stored data
 # is always °C; these convert for display only. (Spearman/rank stats are unit-free.)

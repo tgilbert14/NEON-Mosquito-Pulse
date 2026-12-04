@@ -261,7 +261,7 @@ server <- function(input, output, session) {
     brd <- head(brd[order(-brd$index),], 16)
     brd$lab <- factor(brd$vernacular %||% brd$scientificName, levels = rev(brd$vernacular %||% brd$scientificName))
     plot_ly(brd, x=~index, y=~lab, type="bar", orientation="h", marker=list(color=genus_col(brd$genus)),
-      text=~paste0(genus), customdata=~ubiquity,
+      text=~paste0(genus), textposition="none", customdata=~ubiquity,
       hovertemplate="%{y}<br>%{x:.2f} per 24 trap-hours · on %{customdata}% of sampled intervals · %{text}<extra></extra>") %>%
       plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, xaxis=list(title="Activity index (mosquitoes / 24 trap-hours)"), yaxis=list(title=""), margin=list(l=180, t=34),
         annotations=list(list(text=sprintf("at <b>%s</b> · this site only · colour = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=11))))
@@ -321,18 +321,18 @@ server <- function(input, output, session) {
     sx$share <- round(100 * sx$count / max(1, sum(sx$count)), 1)
     p <- plot_ly()
     for (i in seq_len(nrow(gs))) p <- p %>% add_trace(x = gs$share[i], y = "By genus", type="bar", orientation="h",
-      name = gs$genus[i], legendgroup="g", marker=list(color=genus_col(gs$genus[i])),
+      name = gs$genus[i], showlegend = FALSE, marker=list(color=genus_col(gs$genus[i])),
       hovertemplate=sprintf("%s · %.1f%% of catch<extra></extra>", gs$genus[i], gs$share[i]))
-    # sex traces are NOT in the legend: the locked sex palette reuses two genus hues
-    # (Female=Aedes violet, Male=Anopheles cyan), so a shared legend collides. The
-    # per-segment hover + the fixed F/M/U stack order identify them instead.
+    # No plotly legend: the locked sex palette reuses two genus hues (Female =
+    # Aedes violet, Male = Anopheles cyan), so the key is two labelled HTML rows
+    # under the banner (compInsight), which also wrap on a phone.
     for (i in seq_len(nrow(sx))) { lab <- unname(sex_lab[sx$sex[i]])
       p <- p %>% add_trace(x = sx$share[i], y = "By sex", type="bar", orientation="h",
-        name = lab, legendgroup="s", showlegend = FALSE, marker=list(color=sex_col(sx$sex[i])),
+        name = lab, showlegend = FALSE, marker=list(color=sex_col(sx$sex[i])),
         hovertemplate=sprintf("%s · %.1f%% of all catch<extra></extra>", lab, sx$share[i])) }
-    p %>% plotly_theme() %>% plotly::layout(barmode="stack", showlegend=TRUE,
-      legend=list(orientation="h", x=0, y=-0.35, yanchor="top"),
-      xaxis=list(title="", ticksuffix="%", range=c(0,100)), yaxis=list(title=""), margin=list(l=70, t=20, b=70))
+    p %>% plotly_theme() %>% plotly::layout(barmode="stack", showlegend=FALSE,
+      xaxis=list(title="", ticksuffix="%", range=c(0,100)),
+      yaxis=list(title="", categoryorder="array", categoryarray=c("By sex", "By genus")), margin=list(l=70, t=6, b=30))
   })
   output$compInsight <- renderUI({
     req(!is.null(rv$obs)); gs <- genus_share(rv$obs); sx <- sex_split(rv$obs)
@@ -341,9 +341,16 @@ server <- function(input, output, session) {
     f <- sum(sx$count[sx$sex=="F"]); m <- sum(sx$count[sx$sex=="M"]); u <- sum(sx$count[sx$sex=="U"])
     femp <- if (f + m > 0) round(100 * f / (f + m)) else NA_real_           # of SEXED — same denominator as the hero badge
     pct_u <- round(100 * u / max(1, f + m + u))
-    insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. Female-heavy is the CO2 trap doing its job, not a population sex ratio.",
+    chip <- function(name, col, share) tags$span(class = "comp-chip", tags$i(class = "comp-sw", style = sprintf("background:%s", col)), sprintf("%s %s", name, share))
+    sx_in <- sx[sx$count > 0, , drop = FALSE]
+    key <- div(class = "comp-key",
+      div(class = "comp-key-row", tags$span(class = "comp-key-lab", "Genus"),
+        lapply(seq_len(nrow(gs)), function(i) chip(gs$genus[i], genus_col(gs$genus[i]), share_lab(100 * gs$total[i] / sum(gs$total))))),
+      div(class = "comp-key-row", tags$span(class = "comp-key-lab", "Sex"),
+        lapply(seq_len(nrow(sx_in)), function(i) chip(unname(sex_lab[sx_in$sex[i]]), sex_col(sx_in$sex[i]), share_lab(100 * sx_in$count[i] / sum(sx$count))))))
+    tagList(insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. Female-heavy is the CO2 trap doing its job, not a population sex ratio.",
       gs$share[1], htmltools::htmlEscape(gs$genus[1]), ifelse(is.na(femp), "n/a", as.character(femp)),
-      if (pct_u >= 20) sprintf(" (%d%% of the catch was left unsexed)", pct_u) else "")))
+      if (pct_u >= 20) sprintf(" (%d%% of the catch was left unsexed)", pct_u) else ""))), key)
   })
 
   # ---- Site-level data quality (Overview) ----
@@ -484,14 +491,15 @@ server <- function(input, output, session) {
       if (ch$unstable) p(class="pop-caveat", bsicons::bs_icon("exclamation-triangle"),
         sprintf(" %s %s caught at exactly two occasions (Q2 = %d), so this point estimate is volatile. Read the range and the coverage, not the single number.",
           sub("^only", "Only", sub("^no", "No", q2_phrase(ch$Q2))), if (ch$Q2 == 1) "was" else "were", ch$Q2)))
+    chao_box <- function(txt) div(class = "chart-insight ci-gold", bsicons::bs_icon("calculator"), div(class = "ci-text", HTML(txt)), chao_pop)
     if (ch$unstable && is.finite(cov))
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found, so the ones still missing are rare in these traps. Chao2 puts the total at <b>%s</b>, a wide range because %s turned up exactly twice. ", ch$S_obs, ch$m, round(100 * cov), ci_txt, q2_phrase(ch$Q2))), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found, so the ones still missing are rare in these traps. Chao2 puts the total at <b>%s</b>, a wide range because %s turned up exactly twice.", ch$S_obs, fmt_int(ch$m), round(100 * cov), ci_txt, q2_phrase(ch$Q2)))
     else if (uncaught == 0)
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. <b>Chao2</b> finds no sign of species the traps are missing.",
-        ch$S_obs, ch$m)), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. <b>Chao2</b> finds no sign of species the traps are missing.",
+        ch$S_obs, fmt_int(ch$m)))
     else
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. <b>Chao2</b> estimates <span class='ci-hero'>%.0f</span> use the site (95%% CI %s). Roughly <b>%.0f</b> remain uncaught.",
-        ch$S_obs, ch$m, ch$chao2, ci_txt, uncaught)), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. <b>Chao2</b> estimates <span class='ci-hero'>%.0f</span> use the site (95%% CI %s). Roughly <b>%.0f</b> remain uncaught.",
+        ch$S_obs, fmt_int(ch$m), ch$chao2, ci_txt, uncaught))
   })
 
   # ---- Swarm Board (flagship) ----
@@ -540,33 +548,50 @@ server <- function(input, output, session) {
   })
   observeEvent(input$goSpFromCard, nav_select("tabs","species"))
 
-  # ---- Taxon Profile (downloadable card + QC flags) ----
+  # ---- Species profile (downloadable card + QC flags) ----
+  sp_years <- reactive({ req(rv$sp); catch_by_year(rv$obs, rv$sp, rv$effw, rv$effort) })
+  # Method changes to mark on the yearly chart (docs/SCIENCE-CONTRACT.md): from
+  # 2018 one night per bout instead of two; CO2 canisters instead of dry ice from
+  # 2024, at PUUM from mid-2022. Only changes inside the years shown are drawn.
+  year_breaks <- function(yrs) {
+    can_x <- if (identical(rv$site, "PUUM")) 2022 else 2023.5
+    out <- list()
+    if (any(yrs < 2018) && any(yrs >= 2018)) out$night <- 2017.5
+    if (any(yrs < ceiling(can_x)) && any(yrs >= floor(can_x + 0.5))) out$canister <- can_x
+    out
+  }
+  # one tick per year when each gets 44 px or more (a phone card fits about six)
+  year_dtick <- function(n) { w <- session$clientData$output_yearPlot_width
+    if (is.null(w) || !is.finite(w) || w <= 0 || n < 2) 1 else max(1, ceiling(44 * n / w)) }
   output$yearPlot <- renderPlotly({
-    sci <- rv$sp; req(sci); my <- catch_by_year(rv$obs, sci, rv$effw, rv$effort); if (is.null(my) || !nrow(my)) return(note_plot("No yearly data"))
+    sci <- rv$sp; req(sci); my <- sp_years(); if (is.null(my) || !nrow(my)) return(note_plot("No yearly data"))
     bar_col <- genus_col((rv$board$genus[rv$board$scientificName == sci])[1] %||% "other")
     if (isTRUE(my$raw[1])) return(plot_ly(my, x=~year, y=~mosquitoes, type="bar", marker=list(color=bar_col),
             hovertemplate="%{x}<br>%{y} caught (est., raw)<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(xaxis=list(title="Year", dtick=1, tickformat="d"), yaxis=list(title="Mosquitoes caught (raw)"), margin=list(l=46,r=10,t=10,b=40)))
+      plotly_theme(legend=FALSE) %>% plotly::layout(xaxis=list(title="", dtick=1, tickformat="d"), yaxis=list(title="caught (raw)"), margin=list(l=46,r=10,t=10,b=28)))
     my$col <- ifelse(my$partial, "rgba(138,135,160,0.45)", bar_col)
     my$tip <- sprintf("%d: %.2f per 24 trap-hours<br>%s caught over %s effort units (%d weeks)%s", my$year, my$index,
       fmt_int(my$mosquitoes), fmt_int(my$effort_days), my$weeks, ifelse(my$partial, "<br>part season", ""))
-    shp <- list()
-    if (any(my$year < 2018) && any(my$year >= 2018))
-      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=2017.5, x1=2017.5, y0=0, y1=1, line=list(color="#8a87a0", dash="dash", width=1))
-    if (any(my$year >= 2024) && any(my$year < 2024))
-      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=2023.5, x1=2023.5, y0=0, y1=1, line=list(color="#8a87a0", dash="dot", width=1))
+    brk <- year_breaks(my$year); shp <- list()
+    if (!is.null(brk$night))
+      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=brk$night, x1=brk$night, y0=0, y1=1, line=list(color="#8a87a0", dash="dash", width=1))
+    if (!is.null(brk$canister))
+      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=brk$canister, x1=brk$canister, y0=0, y1=1, line=list(color="#8a87a0", dash="dot", width=1))
+    # the section title above the chart names the unit, so the axes carry no titles
     plot_ly(my, x=~year, y=~index, type="bar", marker=list(color=my$col), text=~tip, textposition="none",
             hovertemplate="%{text}<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(shapes=shp, xaxis=list(title="Year", dtick=1, tickformat="d"),
-        yaxis=list(title="Mosquitoes / 24 trap-hours", rangemode="tozero"), margin=list(l=46,r=10,t=10,b=40))
+      plotly_theme(legend=FALSE) %>% plotly::layout(shapes=shp, xaxis=list(title="", dtick=year_dtick(nrow(my)), tickformat="d", tickangle=0),
+        yaxis=list(title="", rangemode="tozero"), margin=list(l=40,r=10,t=10,b=28))
   })
   output$sexPlot <- renderPlotly({
     sci <- rv$sp; req(sci); sx <- sex_split(rv$obs, sci); if (is.null(sx) || !sum(sx$count)) return(note_plot("No sex data"))
     sx$lab <- unname(sex_lab[sx$sex]); sx <- sx[sx$count > 0, ]
-    plot_ly(sx, labels=~lab, values=~count, type="pie", hole=0.55, sort=FALSE,
-      marker=list(colors=sex_col(sx$sex)), textinfo="label+percent",
-      hovertemplate="%{label}<br>%{value} (%{percent})<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, margin=list(l=10,r=10,t=10,b=10))
+    sx$key <- sprintf("%s %s", sx$lab, share_lab(100 * sx$count / sum(sx$count)))
+    plot_ly(sx, labels=~key, values=~count, type="pie", hole=0.55, sort=FALSE, direction="clockwise",
+      domain=list(x=c(0, 0.42), y=c(0, 1)), marker=list(colors=sex_col(sx$sex)), textinfo="none", text=~lab,
+      hovertemplate="%{text}<br>%{value:,.0f} caught<extra></extra>") %>%
+      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=TRUE,
+        legend=list(orientation="v", x=0.46, xanchor="left", y=0.5, yanchor="middle"), margin=list(l=10,r=10,t=10,b=10))
   })
   qc <- reactive({ req(rv$sp); mos_qc(rv$obs, rv$sp, rv$traps) })
   qc_icon <- function(level) switch(level, high = "exclamation-octagon-fill", warn = "exclamation-triangle-fill", info = "info-circle-fill", "check-circle-fill")
@@ -577,6 +602,14 @@ server <- function(input, output, session) {
     r <- rv$board[rv$board$scientificName == rv$sp,]; req(nrow(r)==1)
     tile <- function(v,l) div(class="qc-tile", div(class="qc-tile-v", v), div(class="qc-tile-l", l))
     qf <- qc()$flags
+    my <- sp_years(); has_yrs <- !is.null(my) && nrow(my) && !isTRUE(my$raw[1])
+    brk <- if (has_yrs) year_breaks(my$year) else list()
+    year_txt <- c(
+      if (!is.null(brk$night)) "Dashed line: from 2018 each trapping bout has one night instead of two.",
+      if (!is.null(brk$canister)) if (identical(rv$site, "PUUM")) "Dotted line: from mid-2022 the PUUM traps use CO₂ canisters instead of dry ice."
+        else "Dotted line: from 2024 the traps use CO₂ canisters instead of dry ice.",
+      if (has_yrs && any(my$partial %in% TRUE)) "Grey bars: years trapped for under half the usual weeks.")
+    year_note <- if (length(year_txt)) p(class = "qc-cap-note year-note", paste(year_txt, collapse = " ")) else NULL
     qc_block <- tagList(
       div(class="qc-section-h", bs_icon("clipboard-check"), " Data-quality review flags ",
         tags$span(class="qcf-sub","· verify, not errors")),
@@ -605,6 +638,7 @@ server <- function(input, output, session) {
       plotlyOutput("sexPlot", height="150px"),
       div(class="qc-section-h", bs_icon("calendar3"), " Catch per 24 trap-hours, by year"),
       plotlyOutput("yearPlot", height="150px"),
+      year_note,
       qc_block,
       p(class="qc-cap-note", style="margin-top:8px", bs_icon("info-circle"),
         " Counts are an activity index (per 24 trap-hours), not a population, and eligible large catches are subsample-scaled estimates. CO₂ traps preferentially catch host-seeking females."))

@@ -130,7 +130,7 @@ ui <- bslib::page_fillable(
               p("Top bar: the ", tags$b("genus"), " shares of the catch. Bottom bar: the ", tags$b("sex"), " split."),
               p(class="pop-caveat", bs_icon("exclamation-triangle"), " CO2 traps catch mostly host-seeking ", tags$b("females"), " by design, so a nearly-all-female bar is the trap working, not a population sex ratio."))),
           uiOutput("compInsight"),
-          spin(plotlyOutput("compStrip", height = "200px")),
+          spin(plotlyOutput("compStrip", height = "130px")),
           div(class = "vector-note", bs_icon("shield-exclamation"),
             tags$span(HTML("Some <b>Culex</b> species are important West Nile virus vectors. This app shows trap activity only. It does not measure infection, transmission, exposure, or human-health risk."))))),
       nav_panel(title = tagList(bs_icon("activity"), " The Pulse"), value = "pulse",
