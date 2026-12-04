@@ -666,7 +666,7 @@ server <- function(input, output, session) {
     # visible violet ramp (never near-white) so low-metric markers still read on a light basemap
     pal <- leaflet::colorNumeric(c("#cdb6ff","#9d7bff","#7c52e0","#4226a0"), domain=dom)
     rr <- range(g$richness, na.rm=TRUE); g$radius <- if (diff(rr)>0) 9 + 13*(g$richness-rr[1])/diff(rr) else 12
-    leaflet::leaflet(g) %>% add_suite_basemap(input$view %||% "Esri.WorldTopoMap") %>%
+    leaflet::leaflet(g) %>% add_suite_basemap(input$view %||% "Esri.WorldTopoMap") %>% leaflet_safe_remove() %>%
       leaflet::addCircleMarkers(lng=~lng, lat=~lat, radius=~radius, fillColor=pal(val), color="#2a2342", weight=1.5, fillOpacity=0.9,
         layerId=~plotID,
         label=~lapply(sprintf("<div style='font-family:system-ui,sans-serif'><b>%s</b> · %d species · %s / 24 trap-hours<br><span style='color:#7c52e0;font-weight:700'>\U0001F446 click for the species list</span></div>", short_point(plotID), richness, ifelse(is.na(per_24h),"n/a",per_24h)), htmltools::HTML)) %>%
@@ -721,7 +721,7 @@ server <- function(input, output, session) {
     js_info <- vapply(d$site, function(x) ea(sprintf("Shiny.setInputValue('siteInfo',%s,{priority:'event'});return false;", js_str(x))), character(1))
     pop <- sprintf("<div style='font-family:system-ui,sans-serif;min-width:170px'><b>%s · %s</b><br><span style='color:#6f6790'>%s · %s</span><br><b>%s</b> species · <b>%s</b> / 24 trap-hours<br><a href='#' style='color:#7c52e0;font-weight:700' onclick=\"%s\">\U0001F99F Explore this site &rarr;</a><br><a href='#' style='color:#6f6790' onclick=\"%s\">About this site</a></div>",
                    e(d$site), e(d$name), e(d$blab), e(d$state), d$taxa, e(as.character(d$mos_per_24h %||% "n/a")), js_load, js_info)
-    leaflet::leaflet(d) %>% add_suite_basemap("CartoDB.Positron") %>% leaflet::setView(-96, 41, 3) %>%
+    leaflet::leaflet(d) %>% add_suite_basemap("CartoDB.Positron") %>% leaflet::setView(-96, 41, 3) %>% leaflet_safe_remove() %>%
       leaflet::addCircleMarkers(lng = ~lng, lat = ~lat, radius = ~rad, fillColor = ~bcol, color = "#fff", weight = 1, fillOpacity = 0.85,
         label = ~lapply(sprintf("<b>%s</b> · %s<br>%s · %s species", htmltools::htmlEscape(site), htmltools::htmlEscape(name), blab, taxa), htmltools::HTML),
         popup = pop, popupOptions = leaflet::popupOptions(maxWidth = 300, minWidth = 230, autoPan = TRUE, keepInView = FALSE, closeOnClick = FALSE)) %>%

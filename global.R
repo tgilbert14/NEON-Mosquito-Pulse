@@ -49,10 +49,27 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
       urlTemplate = sprintf(
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_%s_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         if (identical(variant, "dark_all")) "Dark" else "Light"),
-      attribution = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+      attribution = 'Tiles &copy; Esri, sources: Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
       options = leaflet::tileOptions(maxNativeZoom = 16, maxZoom = 19, noWrap = noWrap))
   }
 }
+# The leaflet R binding removes the old map and builds a new one on every
+# re-render. Leaflet 1.3.1's map.remove() leaves the 200 ms 'moveend' timer of a
+# window-resize invalidateSize() running, so a tab switch just before a site map
+# re-rendered fired 'moveend' on the removed map: a console TypeError
+# ("reading '_leaflet_pos'") on phones. Clearing the pending resize work first
+# keeps the console clean; the visible map is unchanged.
+leaflet_safe_remove <- function(map) htmlwidgets::onRender(map, "function(el, x) {
+  var m = (this && this.getMap) ? this.getMap() : this;
+  if (!m || !m.remove || m._safeRemove) return;
+  m._safeRemove = true;
+  var remove = m.remove;
+  m.remove = function () {
+    clearTimeout(this._sizeTimer);
+    if (window.cancelAnimationFrame && this._resizeRequest) window.cancelAnimationFrame(this._resizeRequest);
+    return remove.apply(this, arguments);
+  };
+}")
 
 source("R/mos_release.R", local = FALSE)
 source("R/site_metadata.R", local = FALSE)
