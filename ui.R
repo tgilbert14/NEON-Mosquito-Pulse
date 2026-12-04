@@ -1,11 +1,9 @@
 # ===========================================================================
-# NEON Mosquito Pulse — ui.R
-# v2 flow: the sidebar is gone. The national picker map IS the way to select a
-# site; the state/site selectors were relocated onto the landing (a .select-panel
-# beside the map, SAME input ids). A slim .top-bar holds theme + temperature +
-# How-it-works. The loaded view's hero band carries a "Change site" control and a
-# "Report" download. The Santa Rita demo CTAs were removed — users pick a real
-# site on the map or the Browse-all list.
+# NEON Mosquito Pulse, ui.R
+# The national picker map is the way to select a site; the state/site selectors
+# sit beside it on the landing (a .select-panel, the same input ids). A slim
+# .top-bar holds How it works and the theme switch. The loaded view's hero band
+# carries "change site" and the report downloads.
 # ===========================================================================
 ui <- bslib::page_fillable(
   theme = app_theme, title = "NEON Mosquito Pulse", lang = "en",
@@ -40,7 +38,7 @@ ui <- bslib::page_fillable(
   div(id = "loadOverlay", class = "load-overlay", div(class = "load-card",
     div(class = "load-spin mascot-spin", MASCOT_CRITTER), div(class = "load-title", "Loading site data"),
     div(id = "loadSite", class = "load-site"), div(class = "load-bar"),
-    div(class = "load-note", "Building the swarm board, the monsoon pulse, and the maps."))),
+    div(class = "load-note", "Loading the charts and maps for this site."))),
   if (isTRUE(NO_DATA)) div(class = "synth-banner", bs_icon("exclamation-octagon-fill"),
     tags$span(HTML("<b>No release bundle is available.</b> Run the repository's reviewed refresh workflow to build and validate <code>data/</code>. The map below stays unavailable until an exact candidate is present.")))
   else if (isTRUE(ANY_SYNTHETIC)) div(class = "synth-banner", bs_icon("exclamation-triangle-fill"),
@@ -110,12 +108,12 @@ ui <- bslib::page_fillable(
           actionButton("goPulse", tagList(bs_icon("activity"), div("The Pulse"), tags$small("the seasonal curve")), class = "home-btn home-btn-star"),
           actionButton("goBoard", tagList(bs_icon("bug-fill"), div("Swarm Board"), tags$small("every species, pinnable")), class = "home-btn"),
           actionButton("goClimate", tagList(bs_icon("globe-americas"), div("Across the continent"), tags$small("network by climate")), class = "home-btn"),
-          actionButton("goSpecies", tagList(bs_icon("droplet-fill"), div("Taxon Profile"), tags$small("one species up close")), class = "home-btn"),
+          actionButton("goSpecies", tagList(bs_icon("droplet-fill"), div("Species profile"), tags$small("one species up close")), class = "home-btn"),
           actionButton("goMap", tagList(bs_icon("map-fill"), div("Map"), tags$small("traps across the site")), class = "home-btn")),
         card(full_screen = TRUE,
           card_head("bar-chart-steps", "Most-active species",
             info_pop("Activity index",
-              p("Each species' ", tags$b("activity index"), ", mosquitoes per 24 trap-hours, coloured by ", tags$b("genus"), " (", tags$span(style="color:#e8920f;font-weight:700","Culex"), " / ", tags$span(style="color:#7c52e0;font-weight:700","Aedes"), " / ", tags$span(style="color:#3fb6c9;font-weight:700","Anopheles"), " / others)."),
+              p("Each species' ", tags$b("activity index"), ", mosquitoes per 24 trap-hours, colored by ", tags$b("genus"), " (", tags$span(style="color:#e8920f;font-weight:700","Culex"), " / ", tags$span(style="color:#7c52e0;font-weight:700","Aedes"), " / ", tags$span(style="color:#3fb6c9;font-weight:700","Anopheles"), " / others)."),
               p(class="pop-caveat", bs_icon("exclamation-triangle"), " This is a ", tags$b("within-site activity index, not a population"), ". A single large catch can lift a species; the share of sampled intervals it appears in is the steadier companion view."))),
           uiOutput("overviewInsight"),
           spin(plotlyOutput("topBar", height = "440px"))),
@@ -128,18 +126,18 @@ ui <- bslib::page_fillable(
           card_head("pie-chart", "Who's in the trap: genus and sex",
             info_pop("Composition",
               p("Top bar: the ", tags$b("genus"), " shares of the catch. Bottom bar: the ", tags$b("sex"), " split."),
-              p(class="pop-caveat", bs_icon("exclamation-triangle"), " CO2 traps catch mostly host-seeking ", tags$b("females"), " by design, so a nearly-all-female bar is the trap working, not a population sex ratio."))),
+              p(class="pop-caveat", bs_icon("exclamation-triangle"), " CO₂ traps catch mostly host-seeking ", tags$b("females"), " by design, so a nearly-all-female bar is the trap working, not a population sex ratio."))),
           uiOutput("compInsight"),
           spin(plotlyOutput("compStrip", height = "130px")),
           div(class = "vector-note", bs_icon("shield-exclamation"),
             tags$span(HTML("Some <b>Culex</b> species are important West Nile virus vectors. This app shows trap activity only. It does not measure infection, transmission, exposure, or human-health risk."))))),
       nav_panel(title = tagList(bs_icon("activity"), " The Pulse"), value = "pulse",
         div(class = "tab-head", div(class = "tab-head-text",
-          h2("The monsoon pulse"),
-          p("Mosquito activity by week of the year, averaged across years. At supported sites, compare the curve with the shaded summer-rain window."),
+          h2("The seasonal pulse"),
+          p("Median mosquito activity for each week of the year across the sampled years. Where a NEON rain gauge shows a summer rain peak, a green band marks that window."),
           span(class = "scope-chip scope-site", bs_icon("geo-alt-fill"), " Showing this site only"))),
         card(full_screen = TRUE,
-          card_head("activity", "Activity index by week, against the rains",
+          card_head("activity", "Activity index by week of the year",
             info_pop("Reading the pulse",
               p("The line is the ", tags$b("median activity index"), " (mosquitoes per 24 trap-hours) by week of the year across all sampled years (the median, not the mean, because mosquito catch is wildly skewed and one fluke year shouldn't define the peak); the band is the ", tags$b("middle 50% of years"), " (25th to 75th percentile). The ", tags$span(style="color:#5f9e12;font-weight:700","green shading"), ", where shown, is the site's summer-rain / monsoon window from its precipitation climatology (drawn only at sites with a real NEON gauge and a summer rain peak)."),
               p("Weeks with no trapping are gaps, not zeros. Any overlap between the activity curve and rain window is descriptive and ", tags$b("correlational"), ", within this one site. Rainfall is shown only where a NEON gauge exists."))),
@@ -154,7 +152,7 @@ ui <- bslib::page_fillable(
             uiOutput("accumInsight"), spin(plotlyOutput("accumPlot", height = "320px"))),
           card(full_screen = TRUE,
             card_head("calculator", "How many species really? (Chao2)",
-              info_pop("Chao2", p(tags$b("Chao2"), " is an incidence-based, bias-corrected ", tags$b("minimum"), " estimate of richness. CO2 traps miss day-active and rare species, so the true total is higher than what is caught."))),
+              info_pop("Chao2", p(tags$b("Chao2"), " is an incidence-based, bias-corrected ", tags$b("minimum"), " estimate of richness. CO₂ traps miss day-active and rare species, so the true total is higher than what is caught."))),
             uiOutput("chaoBanner")))),
       nav_panel(title = tagList(bs_icon("bug-fill"), " Swarm Board"), value = "board",
         div(class = "tab-head", div(class = "tab-head-text",
@@ -162,11 +160,11 @@ ui <- bslib::page_fillable(
              info_pop("Swarm Board",
                p("Each dot is a ", tags$b("species"), ", placed by ", tags$b("ubiquity"), " (% of sampled intervals it shows up on, a steadier axis than the index) and its ", tags$b("activity index"), " (mosquitoes per 24 trap-hours)."),
                p(tags$b("Tap a dot"), " to pin its card; open any species' full profile. Faint dots are caught on too few nights to place reliably."))),
-          p("Each dot is a species, how widespread × how busy. Culex is highlighted for context."),
+          p("Each dot is a species, placed by how widespread and how active it is. Tap one to pin its card."),
           span(class = "scope-chip scope-site", bs_icon("geo-alt-fill"), " Showing this site only"))),
         card(full_screen = TRUE,
           card_head("bug-fill", "Ubiquity × activity index, by species",
-            info_pop("Reading the board", p("Top-right = everywhere and busy; top-left = locally busy specialist; bottom-right = thinly everywhere. The ", tags$span(style="color:#9a5f08;font-weight:700","gold diamond"), " is the species you're viewing. Colour = genus."))),
+            info_pop("Reading the board", p("Top-right = everywhere and busy; top-left = locally busy specialist; bottom-right = thinly everywhere. The ", tags$span(style="color:#9a5f08;font-weight:700","gold diamond"), " is the species you're viewing. Color = genus."))),
           div(class = "sizelab-toolbar",
             tags$button(class = "smt-clear-btn", type = "button", onclick = "smtClearPins()", bsicons::bs_icon("eraser-fill"), " Clear pins"),
             tags$span(class = "sizelab-hint", bs_icon("hand-index-thumb"), " interactive · tap a dot to pin its card")),
@@ -176,7 +174,7 @@ ui <- bslib::page_fillable(
         div(class = "tab-head", div(class = "tab-head-text",
           h2("The network by climate"),
           p("Each dot is a NEON site, placed by its warm-season climate against its mosquito community. Deserts read against monsoon rain, cooler sites against degree-days. Tap a dot to pin its card or jump to that site."),
-          span(class = "scope-chip scope-all", bs_icon("globe-americas"), " 46 climate-supported sites · PUUM held from overlay")),
+          span(class = "scope-chip scope-all", bs_icon("globe-americas"), sprintf(" %d of %d sites have climate data", if (is.null(GRADIENT)) 0L else nrow(GRADIENT), nrow(site_table)))),
           div(class = "sizelab-controls",
             selectInput("gradMetric", tagList(bs_icon("bar-chart"), " Community metric (y)"),
               choices = c("Activity index · per 24 trap-hours" = "index", "Richness · effort-rarefied" = "rarefied",
@@ -188,8 +186,8 @@ ui <- bslib::page_fillable(
         card(full_screen = TRUE,
           card_head("globe-americas", "Mosquito community across the climate gradient",
             info_pop("Reading the climate chart",
-              p("Each dot is a site with a supported climate overlay; ", tags$b("size = valid effort"), " (24-hour units); colour = biome; the ", tags$span(style="color:#9a5f08;font-weight:700","gold diamond"), " is the site you're viewing. The activity-index view uses a ", tags$b("log scale"), " because values span orders of magnitude."),
-              p("This is ", tags$b("space-for-time"), ", 46 different places observed at once, not one place warming or wetting, so it's correlational, confounded by biome and latitude. Activity is a within-site index, so compare sites by ", tags$b("direction, not by who has the higher raw number"), ". Precipitation shows only the sites with a NEON gauge."))),
+              p("Each dot is a site with a supported climate overlay; ", tags$b("size = valid effort"), " (24-hour units); color = biome; the ", tags$span(style="color:#9a5f08;font-weight:700","gold diamond"), " is the site you're viewing. The activity-index view uses a ", tags$b("log scale"), " because values span orders of magnitude."),
+              p("This is ", tags$b("space-for-time"), sprintf(", %d different places observed at once, not one place warming or wetting, so it's correlational, confounded by biome and latitude. Activity is a within-site index, so compare sites by ", if (is.null(GRADIENT)) 0L else nrow(GRADIENT)), tags$b("direction, not by who has the higher raw number"), ". Precipitation shows only the sites with a NEON gauge."))),
           div(class = "sizelab-toolbar",
             downloadButton("crossSiteCsv", "Cross-site table (CSV)", class = "smt-clear-btn"),
             tags$button(class = "smt-clear-btn", type = "button", onclick = "smtClearPins()", bsicons::bs_icon("eraser-fill"), " Clear pins"),
@@ -222,14 +220,14 @@ ui <- bslib::page_fillable(
               numericInput("threshVal", "is greater than", value = 5, min = 0, step = 1, width = "160px")),
             div(class = "search-caption", uiOutput("searchThreshCaption")),
             div(style = "width:100%;", DTOutput("searchThreshTbl"))))),
-      nav_panel(title = tagList(bs_icon("droplet-fill"), " Taxon Profile"), value = "species", uiOutput("speciesProfile")),
+      nav_panel(title = tagList(bs_icon("droplet-fill"), " Species profile"), value = "species", uiOutput("speciesProfile")),
       nav_panel(title = tagList(bs_icon("map-fill"), " Map"), value = "map",
         div(class = "tab-head", div(class = "tab-head-text",
           h2("Mosquito traps across the site"),
-          p("Each marker is a NEON CO2-trap grid, sized by richness and coloured by your chosen metric. ", tags$b("Tap a grid"), " for the full list of mosquitoes caught there."),
+          p("Each marker is a NEON CO₂-trap grid, sized by richness and colored by your chosen metric. ", tags$b("Tap a grid"), " for the full list of mosquitoes caught there."),
           span(class = "scope-chip scope-site", bs_icon("geo-alt-fill"), " Showing this site only")),
           div(class = "map-controls",
-            selectInput("mapMetric", "Colour by", width = "200px", choices = c("Species richness" = "richness", "Activity per 24 trap-hours" = "per_24h")),
+            selectInput("mapMetric", "Color by", width = "200px", choices = c("Species richness" = "richness", "Activity per 24 trap-hours" = "per_24h")),
             selectInput("view", "Basemap", width = "160px", choices = c("Terrain" = "Esri.WorldTopoMap", "Light" = "CartoDB.Positron", "Satellite" = "Esri.WorldImagery")))),
         spin(leafletOutput("map", height = "560px")),
         uiOutput("gridPanel")),
@@ -243,8 +241,8 @@ ui <- bslib::page_fillable(
     p(style = "font-size:12px",
       sprintf("Data: NEON Mosquitoes sampled from CO2 traps (%s), %s, data through %s, ", MOS_RELEASE$product, MOS_RELEASE$release,
         format(as.Date(paste0(MOS_RELEASE$end_month, "-01")), "%B %Y")),
-      tags$a(href = paste0("https://doi.org/", MOS_RELEASE$doi), paste0("doi:", MOS_RELEASE$doi)), ", ",
-      tags$a(href = "https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"),
+      tags$a(href = paste0("https://doi.org/", MOS_RELEASE$doi), paste0("doi:", MOS_RELEASE$doi), .noWS = "after"), ", ",
+      tags$a(href = "https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0", .noWS = "after"),
       ". Not affiliated with NEON, Battelle, or the NSF. An educational data-exploration tool. ",
-      tags$a(href = ATLAS_COVER_URL, "NEON Cross-Product Response Atlas"), "."))
+      tags$a(href = ATLAS_COVER_URL, "NEON Cross-Product Response Atlas", .noWS = "after"), "."))
 )
