@@ -26,7 +26,7 @@ server <- function(input, output, session) {
   is_narrow <- function(id) { w <- session$clientData[[paste0("output_", id, "_width")]]
     is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0 && w < 520 }
 
-  rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, ctx=NULL, is_demo=FALSE, grid=NULL,
+  rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, grid=NULL,
                        meta=NULL, held=NULL, pendingSite=NULL)
 
   # "One collection (sample, date, taxon) is N% of this catch; ..." with any
@@ -61,7 +61,7 @@ server <- function(input, output, session) {
         div(class="sc-body", div(class="sc-name", tags$b(r$site), sprintf(" · %s", r$name)),
           div(class="sc-meta", sprintf("%s · %s species · %s / 24 trap-hours", r$state, r$taxa %||% "n/a", fmt_index(r$mos_per_24h %||% NA))))) }))
   })
-  ingest <- function(b, label, is_demo = FALSE) {
+  ingest <- function(b, label) {
     if (is.null(b) || is.null(b$effort) || !any(b$effort$valid_effort %in% TRUE)) {
       session$sendCustomMessage("loadDone", list())   # dismiss the overlay immediately; never wait on the 90s timer
       showNotification(HTML("No validated mosquito release is bundled. Run the reviewed refresh workflow before deployment."),
@@ -73,8 +73,7 @@ server <- function(input, output, session) {
     rv$nocc <- b$meta$n_occ_attempted %||% sum(b$effort$valid_effort %in% TRUE)
     rv$effw <- b$effort_week
     rv$board <- vector_board(b$obs, rv$nocc, rv$tn)
-    rv$label <- label; rv$site <- b$meta$site; rv$is_demo <- is_demo; rv$sp <- NULL; rv$grid <- NULL
-    yrs <- range(b$meta$years, na.rm=TRUE); rv$ctx <- paste0(b$meta$site, " · ", if (yrs[1]==yrs[2]) yrs[1] else paste0(yrs[1],"–",yrs[2]))
+    rv$label <- label; rv$site <- b$meta$site; rv$sp <- NULL; rv$grid <- NULL
     shinyjs::show("mainTabsWrap"); shinyjs::show("spPickerWrap"); shinyjs::hide("splash")
     ch <- if (is.null(rv$board)) character(0) else setNames(rv$board$scientificName, sprintf("%s · %s", rv$board$scientificName, rv$board$genus))
     updateSelectizeInput(session, "spSel", choices = c("Pick a species…"="", ch), selected = "", server = TRUE)
@@ -123,9 +122,6 @@ server <- function(input, output, session) {
     rv$infoSite <- code
   })
   observeEvent(input$siteInfoLoad, { removeModal(); load_site(rv$infoSite) })
-  # v2 flow: the Santa Rita demo path was removed — users pick a real site on the
-  # map, the Browse-all list, or the by-name select panel. The demoBtn / demoBtn2
-  # inputs and their observers are gone with it.
 
   # "Change site" (in the hero band) -> back to the picker-map landing
   reset_to_picker <- function() {

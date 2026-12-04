@@ -77,8 +77,6 @@ source("R/mos_helpers.R",   local = FALSE)
 source("R/mos_report_pdf.R", local = FALSE)
 
 NEON_DPID <- "DP1.10043.001"   # Mosquitoes sampled from CO2 traps
-.NEON_PKG <- paste0("neon", "Utilities")
-LIVE_FETCH <- (Sys.getenv("MOS_LIVE", "0") != "0") && requireNamespace(.NEON_PKG, quietly = TRUE)
 
 # Build identity the post-deploy smoke compares with the merged commit's manifest.
 APP_REVISION <- if (file.exists("manifest.json")) unname(tools::md5sum("manifest.json")) else "unknown"
@@ -110,8 +108,6 @@ SUITE_APPS <- data.frame(
   stringsAsFactors = FALSE)
 
 SITE_DIR  <- "data/sites"
-DEMO_PATH <- "data-sample/demo.rds"
-DEMO_META <- list(site = "SRER", label = "SRER · Santa Rita · demo")
 
 read_bundle <- function(f) {
   if (!file.exists(f)) return(NULL)
@@ -125,7 +121,6 @@ load_site_bundle <- function(site) {
   if (is.na(site) || !grepl("^[A-Z]{4}$", site)) return(NULL)   # a four-letter NEON code, never a path
   read_bundle(file.path(SITE_DIR, paste0(site, ".rds")))
 }
-load_demo <- function() { b <- load_site_bundle(DEMO_META$site); if (!is.null(b)) b else read_bundle(DEMO_PATH) }
 
 SITE_INDEX <- tryCatch(readRDS("data/site_index.rds"), error = function(e) NULL)
 if (!is.null(SITE_INDEX)) {
@@ -310,8 +305,8 @@ GRADIENT <- local({
 
 # ---------------------------------------------------------------------------
 # The app mascot — "Skeeter," a flat (no-gradient, no-id so it's safely
-# reusable) cheerful round mosquito in the nightstorm accent. Used as the
-# loading spinner, the splash guide, and the celebration hop. Wing paddles are
+# reusable) cheerful round mosquito in the nightstorm accent, used as the
+# loading spinner. Wing paddles are
 # classed mascot-ear-l/r so the CSS can flap them; eyes blink via mascot-eyes.
 # ---------------------------------------------------------------------------
 MASCOT_CRITTER <- htmltools::HTML(paste0(
