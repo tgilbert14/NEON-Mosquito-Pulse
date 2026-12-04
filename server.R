@@ -286,8 +286,11 @@ server <- function(input, output, session) {
     sv <- site_vectors(rv$obs, rv$nocc, rv$tn, rv$effw)
     coarse <- if (!is.null(sv) && is.finite(sv$coarse_share %||% NA) && sv$coarse_share >= 0.05)
       sprintf(" %.0f%% of the catch was identified only to genus or family; it is in the site index but not on this species chart.", 100 * sv$coarse_share) else ""
-    insight_banner("activity", tone="navy", HTML(sprintf("<b>%s</b> is the most-active mosquito here (%.2f per 24 trap-hours); <b>%s</b> is the most widespread (on %.0f%% of sampled intervals). The site holds <span class='ci-hero'>%d</span> species.%s",
-      htmltools::htmlEscape(top$vernacular %||% top$scientificName), top$index, htmltools::htmlEscape(ubi$vernacular %||% ubi$scientificName), ubi$ubiquity, nrow(brd), coarse)))
+    top_nm <- htmltools::htmlEscape(top$vernacular %||% top$scientificName); ubi_nm <- htmltools::htmlEscape(ubi$vernacular %||% ubi$scientificName)
+    lead <- if (identical(top_nm, ubi_nm))
+      sprintf("<b>%s</b> is both the most active mosquito here (%s per 24 trap-hours) and the most widespread (on %.0f%% of sampled intervals).", top_nm, fmt_index(top$index), ubi$ubiquity)
+    else sprintf("<b>%s</b> is the most active mosquito here (%s per 24 trap-hours); <b>%s</b> is the most widespread (on %.0f%% of sampled intervals).", top_nm, fmt_index(top$index), ubi_nm, ubi$ubiquity)
+    insight_banner("activity", tone="navy", HTML(sprintf("%s The site holds <span class='ci-hero'>%d</span> species.%s", lead, nrow(brd), coarse)))
   })
   output$siteInsights <- renderUI({
     req(!is.null(rv$obs), !is.null(rv$effort))
@@ -303,16 +306,12 @@ server <- function(input, output, session) {
     }
     ch <- chao2_collections(rv$obs, rv$nocc)
     yrs <- range(rv$meta$years %||% rv$obs$year, na.rm=TRUE); yr_lab <- if (yrs[1]==yrs[2]) as.character(yrs[1]) else sprintf("%d to %d", yrs[1], yrs[2])
-    top <- brd[which.max(brd$index),]; ubi <- brd[which.max(brd$ubiquity),]
-    nm <- function(r) r$vernacular %||% r$scientificName
     gs <- genus_share(rv$obs); culex <- if (!is.null(gs)) gs$share[gs$genus=="Culex"] else NA
     pts <- c(
       sprintf("Over <b>%s</b>, NEON recorded about <b>%s</b> 24-hour units of trap effort with a known catch here and an estimated <b>%s</b> mosquitoes from <b>%d</b> identified species.",
-        yr_lab, fmt_int(rv$tn), fmt_int(sum(brd$total)), nrow(brd)),
-      sprintf("The most-active mosquito is <b><i>%s</i></b>, about <b>%.2f</b> per 24 trap-hours; the most <i>widespread</i> is <b><i>%s</i></b>, on <b>%.0f%%</b> of sampled intervals.",
-        htmltools::htmlEscape(top$scientificName), top$index, htmltools::htmlEscape(ubi$scientificName), ubi$ubiquity))
+        yr_lab, fmt_int(rv$tn), fmt_int(sum(brd$total)), nrow(brd)))
     if (length(culex) && !is.na(culex) && culex > 0)
-      pts <- c(pts, sprintf("<b>Culex</b> makes up about <b>%.0f%%</b> of the catch here. Some species in this genus are important vectors, but this catch product does not test for a pathogen or measure health risk.", culex))
+      pts <- c(pts, sprintf("<b>Culex</b> makes up about <b>%.0f%%</b> of the catch here. Some Culex species are West Nile virus vectors, but this is trap activity only, not an infection or health-risk measure.", culex))
     if (!is.null(ch)) {
       cov <- site_coverage(rv$obs, rv$nocc)
       ci_ok <- is.finite(ch$ci_lo) && is.finite(ch$ci_hi)
@@ -322,7 +321,6 @@ server <- function(input, output, session) {
       else
         pts <- c(pts, sprintf("Traps caught <b>%d</b> species; <b>Chao2</b> (across %s sampled intervals) estimates at least <b>%.0f</b> really use the site. CO2 traps miss day-active and rare mosquitoes.", ch$S_obs, fmt_int(ch$m), ch$chao2))
     }
-    pts <- c(pts, "Remember: these are a <b>within-site activity index</b>, not a census, and the catch is mostly host-seeking females. Open any species' profile for its sex split and data-quality flags.")
     tags$ul(class="insight-list", lapply(pts, function(t) tags$li(HTML(t))))
   })
 
@@ -351,7 +349,7 @@ server <- function(input, output, session) {
     if (is.null(gs) || is.null(sx)) return(insight_banner("circle", tone="terra",
       "No eligible target catch is available, so genus and sex composition are not estimated."))
     f <- sum(sx$count[sx$sex=="F"]); m <- sum(sx$count[sx$sex=="M"]); u <- sum(sx$count[sx$sex=="U"])
-    femp <- if (f + m > 0) round(100 * f / (f + m)) else NA_real_           # of SEXED — same denominator as the hero badge
+    femp <- if (f + m > 0) share_num(100 * f / (f + m)) else NA_real_       # of SEXED, the same denominator as the hero badge
     pct_u <- round(100 * u / max(1, f + m + u))
     chip <- function(name, col, share) tags$span(class = "comp-chip", tags$i(class = "comp-sw", style = sprintf("background:%s", col)), sprintf("%s %s", name, share))
     sx_in <- sx[sx$count > 0, , drop = FALSE]
@@ -360,7 +358,7 @@ server <- function(input, output, session) {
         lapply(seq_len(nrow(gs)), function(i) chip(gs$genus[i], genus_col(gs$genus[i]), share_lab(100 * gs$total[i] / sum(gs$total))))),
       div(class = "comp-key-row", tags$span(class = "comp-key-lab", "Sex"),
         lapply(seq_len(nrow(sx_in)), function(i) chip(unname(sex_lab[sx_in$sex[i]]), sex_col(sx_in$sex[i]), share_lab(100 * sx_in$count[i] / sum(sx$count))))))
-    tagList(insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. Female-heavy is the CO2 trap doing its job, not a population sex ratio.",
+    tagList(insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. CO₂ traps mainly draw host-seeking females, so this split describes the trap, not the population.",
       gs$share[1], htmltools::htmlEscape(gs$genus[1]), ifelse(is.na(femp), "n/a", as.character(femp)),
       if (pct_u >= 20) sprintf(" (%d%% of the catch was left unsexed)", pct_u) else ""))), key)
   })

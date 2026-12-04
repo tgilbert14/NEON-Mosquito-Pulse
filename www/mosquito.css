@@ -118,8 +118,6 @@ body {
 .insight-list li { position: relative; padding-left: 20px; color: var(--ink); font-size: 14.5px; line-height: 1.62; }
 .insight-list li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 7px; height: 7px;
   border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 3px rgba(124,82,224,0.12); }
-.insight-list li:last-child { color: var(--ink2); font-size: 13.5px; }
-.insight-list li:last-child::before { background: var(--muted); box-shadow: none; }
 .insight-list b { color: var(--ink); font-weight: 700; }
 .hs-l .info-dot { color: var(--muted); margin-left: 4px; font-size: 13px; }
 .hs-l .info-dot:hover { color: var(--violet); }
@@ -585,4 +583,17 @@ a.search-go:hover { text-decoration: underline; }
   .hero-title h1.hero-site { flex: 1 1 100%; }
   .hero-title .hero-change, .hero-title .hero-report { margin-left: 0; padding: 8px 10px 8px 0; border-left: 0; }
   .hero-title .hero-change .bi, .hero-title .hero-report .bi { display: none; }
+}
+
+/* ---- Overview shortcuts: only on phones, where the tab strip scrolls and
+   hides most tabs; wider screens show every tab in the bar above --------- */
+@media (min-width: 561px) { .home-nav { display: none; } }
+
+/* ---- phone: the site data-quality table stacks each check over its meaning */
+@media (max-width: 560px) {
+  .site-qc-tbl thead { display: none; }
+  .site-qc-tbl tr { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .site-qc-tbl td { display: block; padding: 0; border: 0; }
+  .site-qc-tbl td:first-child { font-weight: 700; color: var(--ink); }
+  .site-qc-tbl td:last-child { grid-column: 1 / -1; margin-top: 2px; color: var(--ink2); }
 }

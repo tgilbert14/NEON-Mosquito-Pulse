@@ -221,6 +221,18 @@ card_head <- function(icon, title, ...)
 fmt_int <- function(x) format(round(as.numeric(x)), big.mark = ",", trim = TRUE)
 # A percentage for display with one decimal. A share that is not exactly 100%
 # or 0% never prints as one ("100% female" with eight males in the catch).
+# The same rule as a number, for a headline: whole percent, except a share
+# strictly between 99.5 and 100 (or 0 and 0.5) keeps one decimal, cut toward
+# the middle, so it can never print 100 or 0.
+share_num <- function(p) {
+  p <- as.numeric(p)
+  ifelse(is.na(p), NA_real_, ifelse(p > 99.5 & p < 100, floor(p * 10) / 10,
+    ifelse(p > 0 & p < 0.5, ceiling(p * 10) / 10, round(p))))
+}
+# Activity index for display: two decimals under 100, a whole number with
+# thousands separators from 100 up (8,074 rather than 8073.93).
+fmt_index <- function(x) { x <- as.numeric(x)
+  ifelse(is.na(x), "n/a", ifelse(abs(round(x, 2)) >= 100, format(round(x), big.mark = ",", trim = TRUE), formatC(x, format = "f", digits = 2))) }
 share_lab <- function(p) {
   p <- as.numeric(p); out <- sprintf("%.1f%%", p)
   out[!is.na(p) & p > 99.9 & p < 100] <- ">99.9%"
