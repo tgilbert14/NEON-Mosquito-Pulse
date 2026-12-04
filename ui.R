@@ -30,8 +30,8 @@ ui <- bslib::page_fillable(
       tags$span(class = "tb-mark", "\U0001F99F"),
       tags$span(class = "tb-title", "Mosquito Pulse")),
     div(class = "top-bar-actions",
-      actionButton("help", tagList(bs_icon("question-circle"), " How it works"),
-                   class = "btn-outline-dark btn-sm tb-help"),
+      actionButton("help", tagList(bs_icon("question-circle"), tags$span(class = "tb-help-lab", "How it works")),
+                   class = "btn-outline-dark btn-sm tb-help", `aria-label` = "How it works"),
       div(class = "tb-theme",
         tags$span(class = "tb-theme-lab", bs_icon("circle-half")),
         input_dark_mode(id = "colorMode", mode = "light")))

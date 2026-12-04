@@ -21,6 +21,11 @@ server <- function(input, output, session) {
       annotations=list(list(text=paste0(icon,"<br>",msg), showarrow=FALSE, font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=15), align="center"))) %>%
     plotly::config(displayModeBar = FALSE)
 
+  # TRUE when a plot output is drawn narrower than 520 px (a phone). Shiny reports
+  # each htmlwidget's width; 0 or NULL (hidden, not yet bound) reads as wide.
+  is_narrow <- function(id) { w <- session$clientData[[paste0("output_", id, "_width")]]
+    is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0 && w < 520 }
+
   rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, ctx=NULL, is_demo=FALSE, grid=NULL,
                        meta=NULL, held=NULL, pendingSite=NULL)
 
@@ -259,12 +264,19 @@ server <- function(input, output, session) {
     brd <- rv$board
     if (is.null(brd) || !nrow(brd)) return(note_plot("No target mosquitoes detected during valid sampled intervals", "○"))
     brd <- head(brd[order(-brd$index),], 16)
-    brd$lab <- factor(brd$vernacular %||% brd$scientificName, levels = rev(brd$vernacular %||% brd$scientificName))
+    # on a phone, full binomials leave no room for the bars: use the standard
+    # genus abbreviations there (the hover keeps the full name)
+    narrow <- is_narrow("topBar")
+    nm <- brd$vernacular %||% brd$scientificName; lab <- if (narrow) abbr_species(nm) else nm
+    if (narrow) { short <- ifelse(nchar(lab) > 18, paste0(substr(lab, 1, 17), "…"), lab); if (!anyDuplicated(short)) lab <- short }
+    brd$lab <- factor(lab, levels = rev(lab)); brd$full <- nm
     plot_ly(brd, x=~index, y=~lab, type="bar", orientation="h", marker=list(color=genus_col(brd$genus)),
-      text=~paste0(genus), textposition="none", customdata=~ubiquity,
-      hovertemplate="%{y}<br>%{x:.2f} per 24 trap-hours · on %{customdata}% of sampled intervals · %{text}<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, xaxis=list(title="Activity index (mosquitoes / 24 trap-hours)"), yaxis=list(title=""), margin=list(l=180, t=34),
-        annotations=list(list(text=sprintf("at <b>%s</b> · this site only · colour = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=11))))
+      text=~full, textposition="none", customdata=~ubiquity,
+      hovertemplate="%{text}<br>%{x:.2f} per 24 trap-hours · on %{customdata}% of sampled intervals<extra></extra>") %>%
+      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE,
+        xaxis=list(title=if (narrow) "per 24 trap-hours" else "Activity index (mosquitoes / 24 trap-hours)", nticks=if (narrow) 4 else NULL, tickangle=0),
+        yaxis=list(title="", automargin=TRUE), margin=list(l=if (narrow) 10 else 180, t=34),
+        annotations=list(list(text=sprintf(if (narrow) "at <b>%s</b>" else "at <b>%s</b> · this site only · color = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=11))))
   })
   output$overviewInsight <- renderUI({
     brd <- rv$board
@@ -524,15 +536,19 @@ server <- function(input, output, session) {
     mx <- stats::median(brd$ubiquity); my <- stats::median(brd$index[brd$reliable])
     xr <- range(brd$ubiquity); yr <- range(brd$index); px <- diff(xr)*0.02; py <- diff(yr)*0.02
     qlab <- function(x,y,t,xa,ya) list(text=t, x=x, y=y, xref="x", yref="y", showarrow=FALSE, xanchor=xa, yanchor=ya, font=list(color=qcol, size=10.5))
-    ann <- list(list(text=sprintf("at <b>%s</b> (this site) · each dot is a species · ubiquity × activity (not a population) · colour = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=muted, size=11)),
-      qlab(xr[2]-px, yr[2]-py, "EVERYWHERE & BUSY \U0001F525", "right", "top"),
-      qlab(xr[1]+px, yr[2]-py, "LOCALLY BUSY", "left", "top"),
-      qlab(xr[2]-px, yr[1]+py, "THINLY EVERYWHERE", "right", "bottom"),
-      qlab(xr[1]+px, yr[1]+py, "SELDOM CAUGHT", "left", "bottom"))
+    # the four corner labels overlap on a phone, so they show only where there is room
+    narrow <- is_narrow("swarmBoard")
+    ann <- c(list(list(text=sprintf(if (narrow) "at <b>%s</b> · each dot is a species" else "at <b>%s</b> (this site) · each dot is a species · ubiquity × activity (not a population) · color = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=muted, size=11))),
+      if (!narrow) list(
+        qlab(xr[2]-px, yr[2]-py, "EVERYWHERE & BUSY \U0001F525", "right", "top"),
+        qlab(xr[1]+px, yr[2]-py, "LOCALLY BUSY", "left", "top"),
+        qlab(xr[2]-px, yr[1]+py, "THINLY EVERYWHERE", "right", "bottom"),
+        qlab(xr[1]+px, yr[1]+py, "SELDOM CAUGHT", "left", "bottom")))
     if (!is.null(rv$sp)) { ir <- brd[brd$scientificName == rv$sp, ]
       if (nrow(ir)==1) p <- p %>% add_trace(x=ir$ubiquity, y=ir$index, type="scatter", mode="markers", name="★ viewing", customdata=ir$tip, showlegend=TRUE,
         marker=list(symbol="diamond", size=18, color="#e8920f", line=list(color="#fff", width=1.6)), hovertemplate=paste0("viewing ", ir$vernacular %||% ir$scientificName, "<extra></extra>")) }
-    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="Ubiquity (% of sampled intervals present)"), yaxis=list(title="Activity index (mosquitoes / 24 trap-hours)", rangemode="tozero"),
+    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title=if (narrow) "% of sampled intervals" else "Ubiquity (% of sampled intervals present)"),
+      yaxis=list(title=if (narrow) "per 24 trap-hours" else "Activity index (mosquitoes / 24 trap-hours)", rangemode="tozero"),
       shapes=list(list(type="line", xref="x", yref="paper", x0=mx, x1=mx, y0=0, y1=1, line=list(color=qcol, dash="dot", width=1)),
                   list(type="line", xref="paper", yref="y", x0=0, x1=1, y0=my, y1=my, line=list(color=qcol, dash="dot", width=1))),
       annotations=ann, hovermode="closest")

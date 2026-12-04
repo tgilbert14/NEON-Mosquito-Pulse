@@ -183,6 +183,18 @@ genus_col <- function(g) { out <- unname(GENUS_COL[g]); ifelse(is.na(out), unnam
 SEX_COL <- c(F = "#7c52e0", M = "#3fb6c9", U = "#9aa0b4")
 sex_col <- function(s) { s <- toupper(substr(as.character(s), 1, 1)); out <- unname(SEX_COL[s]); ifelse(is.na(out), unname(SEX_COL["U"]), out) }
 sex_lab <- c(F = "Female", M = "Male", U = "Undetermined")
+# Standard two-letter mosquito genus abbreviations (Reinert 2001), used only
+# where full binomials would crowd a phone chart. Falls back to full names if
+# two species would read the same.
+GENUS_ABBR <- c(Aedes = "Ae.", Anopheles = "An.", Culex = "Cx.", Culiseta = "Cs.", Coquillettidia = "Cq.",
+  Psorophora = "Ps.", Uranotaenia = "Ur.", Orthopodomyia = "Or.", Wyeomyia = "Wy.", Mansonia = "Ma.",
+  Toxorhynchites = "Tx.", Deinocerites = "De.", Haemagogus = "Hg.", Ochlerotatus = "Oc.")
+abbr_species <- function(x) {
+  x <- as.character(x); g <- sub(" .*", "", x); rest <- sub("^\\S+\\s*", "", x)
+  ab <- unname(GENUS_ABBR[g]); ab[is.na(ab)] <- paste0(substr(g[is.na(ab)], 1, 1), ".")
+  out <- ifelse(nzchar(rest) & rest != x, paste(ab, rest), x)
+  if (anyDuplicated(out)) x else out
+}
 
 # The UI uses only locally available system fonts. No font or CDN request is
 # required at app startup or in the browser.

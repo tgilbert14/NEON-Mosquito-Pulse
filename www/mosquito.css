@@ -578,3 +578,11 @@ a.search-go:hover { text-decoration: underline; }
 .comp-key-lab { font-weight: 700; color: var(--ink); min-width: 52px; }
 .comp-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .comp-sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex: none; }
+
+/* ---- phone: site name on its own line, the three hero links in one row ---- */
+@media (max-width: 560px) {
+  .hero-title { gap: 0 4px; }
+  .hero-title h1.hero-site { flex: 1 1 100%; }
+  .hero-title .hero-change, .hero-title .hero-report { margin-left: 0; padding: 8px 10px 8px 0; border-left: 0; }
+  .hero-title .hero-change .bi, .hero-title .hero-report .bi { display: none; }
+}
