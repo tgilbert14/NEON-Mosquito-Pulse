@@ -530,7 +530,14 @@ a.search-go:hover { text-decoration: underline; }
 .how-notes-h { font-size: 14px; font-weight: 800; color: var(--violet); margin: 14px 0 6px; }
 .how-notes { padding-left: 18px; margin: 0; font-size: 13px; line-height: 1.5; }
 .how-notes li { margin-bottom: 6px; }
+/* phone: four number columns on one line, the year's note on its own line under them */
 @media (max-width: 560px) {
   .how-tbl { font-size: 12px; }
-  .how-tbl th, .how-tbl td { padding: 4px 5px; }
+  .how-tbl thead tr, .how-tbl tbody tr { display: grid; grid-template-columns: 3.2em 1fr 1.25fr 1fr; column-gap: 8px; }
+  .how-tbl th, .how-tbl td { display: block; padding: 4px 2px; border: 0; }
+  .how-tbl th, .how-tbl th.grid-num { white-space: normal; line-height: 1.25; letter-spacing: 0; }
+  .how-tbl thead th:last-child { display: none; }
+  .how-tbl tbody tr { border-top: 1px solid var(--line); padding: 2px 0; }
+  .how-tbl tbody td:last-child { grid-column: 1 / -1; padding-top: 0; }
+  .how-tbl tbody td:last-child:empty { display: none; }
 }

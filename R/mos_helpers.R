@@ -365,9 +365,9 @@ mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
   thin_e <- out$effort_days < YEAR_THIN_SHARE * med_e
   out$thin <- thin_w | thin_e
   out$thin_reason <- ifelse(thin_w & thin_e,
-      sprintf("trapped %d weeks with %s effort units, against a usual %s weeks and %s units", out$weeks,
+      sprintf("trapped %s with %s effort units, against a usual %s weeks and %s units", weeks_txt(out$weeks),
               fmt_num1(out$effort_days), fmt_num1(med_w), fmt_num1(med_e)),
-    ifelse(thin_w, sprintf("trapped %d weeks, against a usual %s", out$weeks, fmt_num1(med_w)),
+    ifelse(thin_w, sprintf("trapped %s, against a usual %s", weeks_txt(out$weeks), fmt_num1(med_w)),
     ifelse(thin_e, sprintf("%s effort units, against a usual %s", fmt_num1(out$effort_days), fmt_num1(med_e)), "")))
   den <- out$positives + out$pending_positive
   out$pending_share <- ifelse(is.finite(den) & den > 0, out$pending_positive / den, NA_real_)
@@ -381,6 +381,7 @@ mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
   }
   out[order(out$year), , drop = FALSE]
 }
+weeks_txt <- function(n) ifelse(n == 1, "1 week", paste(n, "weeks"))
 fmt_num1 <- function(x) { x <- as.numeric(x); ifelse(abs(x - round(x)) < 0.05, format(round(x), big.mark = ",", trim = TRUE), formatC(x, format = "f", digits = 1)) }
 # The note a year carries when its pending share reaches YEAR_PENDING_SHARE.
 pending_note_text <- function(n) sprintf("%s positive sample%s from this year %s still awaiting identification; this year's index is likely low.",

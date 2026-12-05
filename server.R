@@ -150,8 +150,9 @@ server <- function(input, output, session) {
       if (isTRUE(yt$pending_note[i])) sprintf("%s positive samples await identification", fmt_int(yt$pending_positive[i])),
       if (is.finite(yt$off_share[i]) && yt$off_share[i] >= 10) sprintf("%.0f%% of effort off season", yt$off_share[i])), collapse = "; ")
     showModal(modalDialog(easyClose = TRUE, size = "l",
-      title = sprintf("How %s was sampled", if (nrow(row)) paste0(code, " · ", row$name[1]) else code),
-      p(class = "qc-cap-note", "Effort counts trap intervals with a known catch: their hours divided by 24. A thin year has under half this site's usual weeks or effort and is drawn grey on the yearly chart, whose bars use field-season night intervals."),
+      title = sprintf("How %s was sampled", code),
+      p(class = "qc-cap-note", if (nrow(row)) tagList(tags$b(paste0(row$name[1], ".")), " "),
+        "Effort counts trap intervals with a known catch: their hours divided by 24. A thin year has under half this site's usual weeks or effort and is drawn grey on the yearly chart, whose bars use field-season night intervals."),
       if (!is.null(yt)) div(class = "how-tbl-wrap", tags$table(class = "inspect-tbl how-tbl",
         tags$thead(tags$tr(tags$th("Year"), tags$th(class = "grid-num", "Weeks trapped"), tags$th(class = "grid-num", "Effort (24 trap-hours)"),
                            tags$th(class = "grid-num", "Daytime share"), tags$th("Note"))),
@@ -636,21 +637,31 @@ server <- function(input, output, session) {
   # one tick per year when each gets 44 px or more (a phone card fits about six)
   year_dtick <- function(n) { w <- session$clientData$output_yearPlot_width
     if (is.null(w) || !is.finite(w) || w <= 0 || n < 2) 1 else max(1, ceiling(44 * n / w)) }
-  # Stack mark labels in rows so none overlaps: a label sits right of its mark,
-  # or left of it near the right edge; px per character is measured for 10 px text.
-  stack_labels <- function(x, label, xr, width_px) {
-    n <- length(x); if (!n) return(list(row = integer(0), anchor = character(0)))
+  # Stack mark labels in rows so none overlaps and none leaves the chart. A label
+  # starts at its mark, or ends there when that needs less sliding, and slides
+  # only as far as it must to stay inside the chart's full width (margins ml and
+  # mr included). px per character is measured for 10 px text and errs wide, so
+  # a drawn label sits inside its estimated box. Returns each label's row, its
+  # anchor and its px shift from the mark: an unslid label is anchored at its
+  # mark, a slid one by its left edge.
+  stack_labels <- function(x, label, xr, width_px, ml = 52, mr = 8) {
+    n <- length(x); if (!n) return(list(row = integer(0), anchor = character(0), shift = numeric(0)))
     px_per_x <- width_px / diff(xr); w <- 5.4 * nchar(label) + 8
-    left <- (x - xr[1]) * px_per_x
-    anchor <- ifelse(left + w > width_px, "right", "left")
-    a <- ifelse(anchor == "left", left, left - w); b <- a + w
+    pos <- (x - xr[1]) * px_per_x
+    lo <- 2 - ml; hi <- width_px + mr - 2
+    fit <- function(a) pmax(pmin(a, hi - w), lo)
+    a_start <- pos + 3; a_end <- pos - 3 - w
+    use_start <- abs(fit(a_start) - a_start) <= abs(fit(a_end) - a_end)
+    a <- ifelse(use_start, fit(a_start), fit(a_end)); b <- a + w
+    slid <- abs(a - ifelse(use_start, a_start, a_end)) > 0.5
     row <- integer(n); ends <- numeric(0)
-    for (i in order(x)) {
+    for (i in order(a)) {
       r <- which(ends + 6 <= a[i])[1]
       if (is.na(r)) { ends <- c(ends, b[i]); r <- length(ends) } else ends[r] <- b[i]
       row[i] <- r - 1L
     }
-    list(row = row, anchor = anchor)
+    list(row = row, anchor = ifelse(!slid & !use_start, "right", "left"),
+         shift = ifelse(slid, a - pos, ifelse(use_start, 3, -3)))
   }
   # Bars: field-season night catch per 24 trap-hours, comparable across the 2018
   # change. Diamonds: every interval pooled, the hero's unit. Grey: a thin year.
@@ -674,7 +685,7 @@ server <- function(input, output, session) {
     my$ptip <- sprintf("%d, all intervals pooled: %s per 24 trap-hours<br>%s caught over %s effort units in %d weeks", my$year,
       fmt_index(my$index), fmt_int(my$mosquitoes), fmt_num1(my$effort_days), my$weeks)
     xr <- c(min(my$year) - 0.6, max(my$year) + 0.6)
-    w <- session$clientData$output_yearPlot_width; plot_w <- if (is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0) w - 58 else 600
+    w <- session$clientData$output_yearPlot_width; plot_w <- if (is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0) w - 60 else 600
     mk <- sampling_marks(rv$site, my[, c("year", "thin")])
     shp <- list(); ann <- list()
     for (i in seq_len(nrow(mk$bands))) shp[[length(shp) + 1L]] <- list(type="rect", xref="x", yref="paper", x0=mk$bands$x0[i], x1=mk$bands$x1[i],
@@ -687,7 +698,7 @@ server <- function(input, output, session) {
                       text = c(mk$lines$text, mk$bands$text[first_band]), stringsAsFactors = FALSE)
     st <- stack_labels(lab$x, lab$label, xr, plot_w)
     for (i in seq_len(nrow(lab))) ann[[length(ann) + 1L]] <- list(x = lab$x[i], y = 1, xref = "x", yref = "paper", text = htmltools::htmlEscape(lab$label[i]),
-      showarrow = FALSE, xanchor = st$anchor[i], yanchor = "bottom", xshift = if (st$anchor[i] == "left") 3 else -3, yshift = 2 + 13 * st$row[i],
+      showarrow = FALSE, xanchor = st$anchor[i], yanchor = "bottom", xshift = st$shift[i], yshift = 2 + 14 * st$row[i],
       font = list(color = muted, size = 10), hovertext = htmltools::htmlEscape(lab$text[i]))
     # the pending-identification note: an asterisk over the bar, the sentence on hover
     for (i in which(my$pending_note)) ann[[length(ann) + 1L]] <- list(x = my$year[i], y = max(my$night_index[i], my$index[i], 0, na.rm = TRUE),
@@ -701,7 +712,7 @@ server <- function(input, output, session) {
       plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, shapes=shp, annotations=ann, bargap=0.25,
         xaxis=list(title="", dtick=year_dtick(nrow(my)), tickformat="d", tickangle=0, range=xr),
         yaxis=list(title=list(text="per 24 trap-hours", font=list(size=11)), rangemode="tozero"),
-        margin=list(l=52, r=8, t=8 + 13 * n_rows, b=28))
+        margin=list(l=52, r=8, t=8 + 14 * n_rows, b=28))
   })
   output$sexPlot <- renderPlotly({
     sci <- rv$sp; req(sci); sx <- sex_split(rv$obs, sci); if (is.null(sx) || !sum(sx$count)) return(note_plot("No sex data"))
