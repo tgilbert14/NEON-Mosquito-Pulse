@@ -3,7 +3,6 @@ suppressWarnings(suppressMessages({
   library(shiny)
 }))
 
-Sys.setenv(MOS_LIVE = "0")
 source("global.R", local = FALSE)
 source("ui.R", local = FALSE)
 source("server.R", local = FALSE)

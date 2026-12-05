@@ -298,11 +298,13 @@
         "Repository": "RSPM",
         "Date/Publication": "2026-01-24 07:50:02 UTC",
         "Built": "R 4.5.0; ; 2026-01-25 04:20:21 UTC; unix",
+        "RemotePkgRef": "plotly@4.12.0",
         "RemoteType": "standard",
-        "RemotePkgRef": "plotly",
+        "RemoteEtag": "\"2b86a27ac15ccedc2fe02d5d3e0d0f5f\"",
+        "RemotePackaged": "TRUE",
         "RemoteRef": "plotly",
         "RemoteRepos": "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15",
-        "RemotePkgPlatform": "x86_64-pc-linux-gnu-ubuntu-22.04",
+        "RemotePkgPlatform": "source",
         "RemoteSha": "4.12.0"
       }
     },
@@ -698,7 +700,7 @@
         "Maintainer": "Jennifer Bryan <jenny@posit.co>",
         "Repository": "RSPM",
         "Date/Publication": "2026-04-17 05:11:01 UTC",
-        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-08-12 19:36:33 UTC; unix",
+        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-12-01 16:28:07 UTC; unix",
         "RemoteType": "standard",
         "RemotePkgRef": "glue",
         "RemoteRef": "glue",
@@ -3404,7 +3406,7 @@
       "checksum": "c44660d79c0c4f7f7610e2c810e397af"
     },
     "global.R": {
-      "checksum": "5457ef9a238a3d4c26ccfb6af0035ef9"
+      "checksum": "2843c907748ffacb8ab2853fb932c071"
     },
     "R/mos_bundle_contract.R": {
       "checksum": "3f602e5ea2de90410a9c002c6f5285ed"
@@ -3419,13 +3421,13 @@
       "checksum": "916ddaeb225fc0ecb26c771413229600"
     },
     "R/site_metadata.R": {
-      "checksum": "bb6c747ea5efd834b310a2286567d7f3"
+      "checksum": "754f0de3f62dedf7d9c9da17aa552213"
     },
     "server.R": {
-      "checksum": "51c8b23e01eb8f4d15a362eada18a85d"
+      "checksum": "1a009b881d2169efb39e6eb65d6b2a89"
     },
     "ui.R": {
-      "checksum": "d19ae62ce2c1176d0121263b37fc2f69"
+      "checksum": "b943fd67981baec2a2985f556d1ab5d9"
     },
     "www/app.js": {
       "checksum": "fdd2b4ca07c16efb5bbac15fa06318d6"
@@ -3434,7 +3436,7 @@
       "checksum": "889cc3ed11da7f189989cc8fc9ff1c99"
     },
     "www/mosquito.css": {
-      "checksum": "e8a571603051b81729921eb219ca2178"
+      "checksum": "9e9c42837704f06a2e8035fdcc56e5d6"
     },
     "www/pincards.js": {
       "checksum": "53c80ca7bbd7b99e4259206470b55693"

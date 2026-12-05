@@ -383,3 +383,122 @@ not deploy. Its `Verify Mosquito production` workflow runs on the merge (and can
 be manually dispatched) and must observe Pages marker
 `mosquito-pulse-poster-v1` plus Connect marker `mosquito-pulse-v1` with no host
 error before responsive/browser acceptance.
+
+## 2026-12-04 · [Claude] polish and cleanup (America/Phoenix)
+
+### Scope
+
+Prove the app works on desktop and phone, fix what was broken, simplify, and
+polish copy, number formats and the phone layout; rewrite the README with a
+walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
+`2880c0c`. No statistic, estimator, QC rule, schema or bundle changed; the
+one workflow change makes every `setup-r` step resolve R packages from the
+dated snapshot only.
+
+### Commits
+
+- `b3d6ff9` Leaflet console error: R leaflet rebuilds the map on every
+  re-render and Leaflet 1.3.1's `remove()` left the 200 ms resize timer
+  running, so a tab switch threw `_leaflet_pos` (seen on a 375 px phone and in
+  WebKit). `leaflet_safe_remove()` in `global.R` clears the timer first.
+- `0b9fc60` chart labels and legends: an HTML genus and sex key replaces a
+  scrolling legend that hid the top genus, readable sex-split shares, and a
+  note naming the yearly chart's 2018 (one night per bout) and 2024 (CO₂
+  canisters) lines. PUUM's canister line moves from 2024 to mid-2022, as the
+  science contract and the Pulse text say.
+- `5f94c4b` phone layout: an icon-only help button, the hero links on one
+  line, and under 520 px genus abbreviations on the most-active chart and
+  short Swarm Board labels.
+- `caab0aa` Overview: a species named once when it is both most active and
+  most widespread, two repeated bullets dropped, shortcut cards on phones
+  only, the data-quality table stacked on phones.
+- `446e273` number formats (`fmt_index`, `share_lab`, `share_num` in
+  `global.R`) and plain copy without em dashes. SRER's female share was shown
+  as 100% while 8 of the sexed mosquitoes were male; it now reads 99.9%.
+- `5113f02` dead code: `LIVE_FETCH`, `.NEON_PKG`, `DEMO_PATH`, `DEMO_META`,
+  `load_demo()`, three unused helpers in `R/site_metadata.R`, unused `rv`
+  state and about 5.7 KB of unused CSS. Each had no caller in a `git grep`;
+  a full browser walk afterwards was clean.
+- `5e37d72` Esri credits without the em dash, aligned climate controls,
+  number-only right alignment in the search tables.
+- `836032b`, `9bee32a` README, `assets/` screenshots, `.gitignore`.
+- `1d1632d` the October refresh note corrected (below).
+- `e13d9d1` first fix: `shiny@1.14.0` pinned in `ci.yml` and the refresh
+  validator. Superseded by `754d202`.
+- `3ea9c54` manifest promoted from CI run `47457839972` (see Manifest).
+- `695f0d3` notes; `8fa1afb` (the lead) MIT license and a README License
+  section.
+- `754d202` the suite fix: `cran:` set to the 2026-07-15 snapshot on every
+  `setup-r` step (`ci.yml`, the refresh producer and validator), the shiny pin
+  removed, all three dependency cache keys rolled.
+- `c89859c` manifest promoted byte for byte from CI run `47462427345`.
+- The last commit updates these notes.
+
+### Evidence (local, R 4.5.2 on macOS, port 7419, 2026-12-04)
+
+- Playwright Chromium walk at 1440x900 and 375x812: SRER from the map popup,
+  every tab, a Swarm Board pin opening the species profile, the QC inspector
+  by keyboard, all 13 downloads non-empty (PDF and PNG headers checked), the
+  climate controls, dark mode, help, PUUM by name, `?site=UNDE` and
+  `?site=ABBY`: 0 console errors, 0 problems, no horizontal overflow, no
+  zero-width widget. ABBY, BARR, UNDE and JORN cold-loaded on both sizes: clean.
+- WebKit at 375x812: the same walk passes. Its one console entry, a
+  `ResizeObserver loop completed` notice, also appears on `master`, where WebKit
+  additionally throws the `_leaflet_pos` error this branch fixes.
+- Gates: source parse, `node --check` on both scripts, the message-handler
+  and cover checks, `bash -n` on the smoke script, `git diff --check`,
+  `scripts/test_helpers.R`, `scripts/test_server_runtime.R` and the offline
+  source step: all pass. `scripts/verify_bundle.R` passes every bundle check
+  (47 files, 99,456 valid opportunities, 46,341 supported zeros, 183,419 catch
+  rows, 3,343 held rows) and fails only on the manifest checksums of the five
+  app files this branch edits, as expected before promotion. With the promoted
+  manifest it passes in full ("OK: Mosquito release, opportunities, zeros,
+  indexes, and manifest passed").
+
+### Manifest
+
+Local R differs from the pinned runtime, so `manifest.json` is not written
+here; it is promoted from the validated `mosquito-manifest-<head>` artifact
+that `ci.yml` uploads after every test passes.
+
+- Run `47455362483` passed every test, but its artifact moved `shiny` from
+  1.14.0 to 1.15.0 and added `watcher` 0.2.0: `setup-r` listed a live CRAN
+  mirror beside the dated snapshot, and pak took CRAN's newest `shiny`
+  (published 2026-11-20). That artifact was not promoted.
+- A first fix pinned `shiny@1.14.0` (`e13d9d1`). Its artifact (run
+  `47457839972`) kept the same 91 package versions, terra 1.8-50 and no
+  neonUtilities, and changed the five edited files' checksums and `glue`'s
+  `Built` line (Posit rebuilt that binary in the snapshot on 2026-12-01). It
+  was promoted in `3ea9c54`.
+- Following the suite ruling, `754d202` replaced the pin with `cran:` set to
+  the snapshot on every `setup-r` step. Its run (`47462427345`) passed every
+  test. Its artifact has the same 91 package versions and checksums and
+  differs from `3ea9c54` only in pak's install metadata for plotly 4.12.0
+  (`RemotePkgRef`, `RemotePkgPlatform`, `RemoteEtag`, `RemotePackaged`), so it
+  was promoted byte for byte in `c89859c`.
+
+### Refresh loop
+
+The 2026-11-07 run built, validated and published; the November Saturdays
+after it skipped by the calendar, as designed (run logs: "Saturday 2026-11-14
+is week 2, not week 1", and so on). October's scheduled first-week run
+(2026-10-04) skipped under the old Sunday cron and wall-clock gate that PR #13
+replaced, but October's data were rebuilt by full dispatches on feature
+branches (39186286496, 39729695797) that merged as PRs #14 and #18; the suite
+probe counts only dispatches on `master`. The candidate on
+`automation/mosquito-release-2026` adds a `data_through` column to
+`data/source-receipt.csv` and that file's manifest checksum; no bundle bytes
+change. Verdict: rebuild first. Its manifest records `glue`'s old binary build
+and predates the snapshot fix, so its CI cannot pass now. A first-week run on
+`master` before this branch merges republishes the receipt change with shiny
+1.15.0 and `watcher` in the manifest, and the publisher labels a
+manifest-only change "Provenance only" with no issue: do not merge that one.
+After this branch merges, the next full run publishes a candidate that CI can
+reproduce.
+
+### Next action
+
+The lead reviews the draft PR and merges it once CI is green on its final
+head, ideally before the 2026-12-05 13:17 UTC run so that run publishes a
+clean candidate; then `post-deploy.yml` confirms Connect serves the merged
+revision. The waiting candidate is superseded by the next full run.

@@ -21,7 +21,12 @@ server <- function(input, output, session) {
       annotations=list(list(text=paste0(icon,"<br>",msg), showarrow=FALSE, font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=15), align="center"))) %>%
     plotly::config(displayModeBar = FALSE)
 
-  rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, ctx=NULL, is_demo=FALSE, grid=NULL,
+  # TRUE when a plot output is drawn narrower than 520 px (a phone). Shiny reports
+  # each htmlwidget's width; 0 or NULL (hidden, not yet bound) reads as wide.
+  is_narrow <- function(id) { w <- session$clientData[[paste0("output_", id, "_width")]]
+    is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0 && w < 520 }
+
+  rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, grid=NULL,
                        meta=NULL, held=NULL, pendingSite=NULL)
 
   # "One collection (sample, date, taxon) is N% of this catch; ..." with any
@@ -31,7 +36,7 @@ server <- function(input, output, session) {
     parts <- parts[!is.na(parts) & nzchar(parts)]
     sprintf("One collection%s is %d%% of this catch; without it the index is %s.",
             if (length(parts)) paste0(" (", paste(parts, collapse = ", "), ")") else "",
-            as.integer(sv$top_share), format(sv$index_excl_top, nsmall = 2))
+            as.integer(sv$top_share), fmt_index(sv$index_excl_top))
   }
 
   # "because no species / only 1 species / only N species turned up exactly twice"
@@ -54,9 +59,9 @@ server <- function(input, output, session) {
         onclick=sprintf("smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;", js_str(paste0(r$name, " · loading…")), js_str(r$site)),
         div(class="sc-emoji","\U0001F99F"),
         div(class="sc-body", div(class="sc-name", tags$b(r$site), sprintf(" · %s", r$name)),
-          div(class="sc-meta", sprintf("%s · %s species · %s / 24 trap-hours", r$state, r$taxa %||% "n/a", r$mos_per_24h %||% "n/a")))) }))
+          div(class="sc-meta", sprintf("%s · %s species · %s / 24 trap-hours", r$state, r$taxa %||% "n/a", fmt_index(r$mos_per_24h %||% NA))))) }))
   })
-  ingest <- function(b, label, is_demo = FALSE) {
+  ingest <- function(b, label) {
     if (is.null(b) || is.null(b$effort) || !any(b$effort$valid_effort %in% TRUE)) {
       session$sendCustomMessage("loadDone", list())   # dismiss the overlay immediately; never wait on the 90s timer
       showNotification(HTML("No validated mosquito release is bundled. Run the reviewed refresh workflow before deployment."),
@@ -68,8 +73,7 @@ server <- function(input, output, session) {
     rv$nocc <- b$meta$n_occ_attempted %||% sum(b$effort$valid_effort %in% TRUE)
     rv$effw <- b$effort_week
     rv$board <- vector_board(b$obs, rv$nocc, rv$tn)
-    rv$label <- label; rv$site <- b$meta$site; rv$is_demo <- is_demo; rv$sp <- NULL; rv$grid <- NULL
-    yrs <- range(b$meta$years, na.rm=TRUE); rv$ctx <- paste0(b$meta$site, " · ", if (yrs[1]==yrs[2]) yrs[1] else paste0(yrs[1],"–",yrs[2]))
+    rv$label <- label; rv$site <- b$meta$site; rv$sp <- NULL; rv$grid <- NULL
     shinyjs::show("mainTabsWrap"); shinyjs::show("spPickerWrap"); shinyjs::hide("splash")
     ch <- if (is.null(rv$board)) character(0) else setNames(rv$board$scientificName, sprintf("%s · %s", rv$board$scientificName, rv$board$genus))
     updateSelectizeInput(session, "spSel", choices = c("Pick a species…"="", ch), selected = "", server = TRUE)
@@ -111,16 +115,13 @@ server <- function(input, output, session) {
     row <- site_table[site_table$site == code, ]; bio <- site_bio(code)
     showModal(modalDialog(easyClose = TRUE, title = sprintf("%s · %s", code, row$name[1]),
       if (!is.null(bio)) p(bio),
-      p(sprintf("%s · %s species caught · %s mosquitoes per 24 trap-hours", row$state[1], row$taxa[1] %||% "n/a", if (is.finite(row$mos_per_24h[1] %||% NA)) format(round(row$mos_per_24h[1], 2), nsmall = 2) else "n/a")),
+      p(sprintf("%s · %s species caught · %s mosquitoes per 24 trap-hours", row$state[1], row$taxa[1] %||% "n/a", fmt_index(row$mos_per_24h[1] %||% NA))),
       footer = tagList(modalButton("Close"),
         actionButton("siteInfoLoad", tagList(bs_icon("arrow-right-circle"), " Explore this site"), class = "btn-primary",
           onclick = sprintf("smtLoadStart(%s)", js_str(paste0(row$name[1], " · loading…")))))))
     rv$infoSite <- code
   })
   observeEvent(input$siteInfoLoad, { removeModal(); load_site(rv$infoSite) })
-  # v2 flow: the Santa Rita demo path was removed — users pick a real site on the
-  # map, the Browse-all list, or the by-name select panel. The demoBtn / demoBtn2
-  # inputs and their observers are gone with it.
 
   # "Change site" (in the hero band) -> back to the picker-map landing
   reset_to_picker <- function() {
@@ -152,7 +153,8 @@ server <- function(input, output, session) {
   go_cell <- function(site) sprintf(
     "<a href='#' class='search-go' onclick=\"smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;\">\U0001F99F Go to site &rarr;</a>",
     htmltools::htmlEscape(js_str(paste0(site, " · loading…")), attribute = TRUE), htmltools::htmlEscape(js_str(site), attribute = TRUE))
-  dt_opts <- list(pageLength = 12, dom = "tip", scrollX = TRUE, columnDefs = list(list(className = "dt-body-right", targets = "_all")))
+  # both tables put Site and Name first and four number columns after them
+  dt_opts <- list(pageLength = 12, dom = "tip", scrollX = TRUE, columnDefs = list(list(className = "dt-body-right", targets = 2:5)))
 
   # populate the taxon autocomplete from the index, Culex flagged
   observe({
@@ -189,7 +191,8 @@ server <- function(input, output, session) {
       ` ` = vapply(d$site, go_cell, character(1)),
       check.names = FALSE, stringsAsFactors = FALSE)
     DT::datatable(out, escape = -which(names(out) == " "), rownames = FALSE, selection = "none", options = dt_opts) %>%
-      DT::formatRound("Activity index (per 24 trap-hours)", 3)
+      DT::formatRound("Activity index (per 24 trap-hours)", 2) %>% DT::formatRound("Ubiquity (%)", 1) %>%
+      DT::formatRound("Total caught", 0)
   })
 
   searchThreshRows <- reactive({
@@ -219,17 +222,23 @@ server <- function(input, output, session) {
       Species = s$taxa, `Effort (24-hour units)` = s$effort_days,
       ` ` = vapply(s$site, go_cell, character(1)),
       check.names = FALSE, stringsAsFactors = FALSE)
-    DT::datatable(out, escape = -which(names(out) == " "), rownames = FALSE, selection = "none", options = dt_opts)
+    DT::datatable(out, escape = -which(names(out) == " "), rownames = FALSE, selection = "none", options = dt_opts) %>%
+      DT::formatRound("Culex share (%)", 1) %>% DT::formatRound("Activity index (per 24 trap-hours)", 2) %>%
+      DT::formatRound("Effort (24-hour units)", 0)
   })
 
   # ---- hero ----
   output$heroStats <- renderUI({
     req(!is.null(rv$obs))
     sv <- site_vectors(rv$obs, rv$nocc, rv$tn, rv$effw, if (!is.null(rv$traps)) nrow(rv$traps) else NA); if (is.null(sv)) return(NULL)
+    # the count-up prints a whole number with separators, or one decimal;
+    # values from 100 up are passed whole so they read 8,074 rather than 8073.9
     hero <- function(v,l,suf="",icon,tone,info=NULL) div(class=paste0("hero-stat hero-",tone),
       div(class="hs-icon", bs_icon(icon)),
-      div(div(class="hs-v count-up", `data-target`=v, `data-suffix`=suf, "0"),
+      div(if (is.na(v)) div(class="hs-v", "n/a") else div(class="hs-v count-up", `data-target`=if (abs(v) >= 100) round(v) else v, `data-suffix`=suf, "0"),
           div(class="hs-l", l, if (!is.null(info)) info)))
+    sxs <- sex_split(rv$obs); f_n <- sum(sxs$count[sxs$sex == "F"]); m_n <- sum(sxs$count[sxs$sex == "M"])
+    pct_f <- if (!is.null(sxs) && f_n + m_n > 0) share_num(100 * f_n / (f_n + m_n)) else NA_real_
     m <- rv$meta %||% list()
     valid_days <- m$valid_effort_days %||% sv$effort_days
     unavail_n <- m$n_unavailable_outcome %||% 0L
@@ -242,12 +251,12 @@ server <- function(input, output, session) {
         downloadLink("reportCsv", tagList(bs_icon("filetype-csv"), " summary (CSV)"), class = "hero-report")),
       div(class="hero-grid",
         hero(sv$n_taxa, "species", icon="bug-fill", tone="navy",
-          info=info_pop("Species", p("The number of different mosquito species ", tags$b("caught"), " here across all years. CO2 traps miss day-active and rare species, so the true total is higher (see the Chao2 estimate)."))),
+          info=info_pop("Species", p("The number of different mosquito species ", tags$b("caught"), " here across all years. CO₂ traps miss day-active and rare species, so the true total is higher (see the Chao2 estimate)."))),
         hero(sv$index, "per 24 trap-hours", icon="activity", tone="terra",
           info=info_pop("Activity index", p("Whole-trap-scaled mosquitoes per ", tags$b("24 trap-hours"), ", a within-site ", tags$b("activity index, not a population"), ". Weather, lure response, and trap encounter all affect it."))),
-        hero(sv$pct_female, "female", suf="%", icon="gender-female", tone="pine",
-          info=info_pop("Female share", p("Share of sexed mosquitoes that were female. CO2 traps ", tags$b("select for host-seeking females"), " by design, so a near-all-female catch is the trap working, not a real sex ratio. Males are caught only incidentally."))),
-        hero(round(valid_days, 1), "24h effort units", icon="clock-history", tone="gold",
+        hero(pct_f, "female", suf="%", icon="gender-female", tone="pine",
+          info=info_pop("Female share", p("Share of sexed mosquitoes that were female. CO₂ traps ", tags$b("select for host-seeking females"), " by design, so a near-all-female catch is the trap working, not a real sex ratio. Males are caught only incidentally."))),
+        hero(round(valid_days, 1), "24-hour effort units", icon="clock-history", tone="gold",
           info=info_pop("Sampling effort", p("Sampled effort as ", tags$b("trapHours ÷ 24"), ". Day and night intervals remain separate opportunities even when they share a date."),
             if (unavail_n > 0) p(sprintf("%s of these intervals (%s units) still have a pending, held or unknown catch, so the activity index and the species charts leave them out rather than count them as zero.",
               fmt_int(unavail_n), fmt_int(m$unavailable_effort_days %||% 0)))))),
@@ -259,12 +268,19 @@ server <- function(input, output, session) {
     brd <- rv$board
     if (is.null(brd) || !nrow(brd)) return(note_plot("No target mosquitoes detected during valid sampled intervals", "○"))
     brd <- head(brd[order(-brd$index),], 16)
-    brd$lab <- factor(brd$vernacular %||% brd$scientificName, levels = rev(brd$vernacular %||% brd$scientificName))
+    # on a phone, full binomials leave no room for the bars: use the standard
+    # genus abbreviations there (the hover keeps the full name)
+    narrow <- is_narrow("topBar")
+    nm <- brd$vernacular %||% brd$scientificName; lab <- if (narrow) abbr_species(nm) else nm
+    if (narrow) { short <- ifelse(nchar(lab) > 18, paste0(substr(lab, 1, 17), "…"), lab); if (!anyDuplicated(short)) lab <- short }
+    brd$lab <- factor(lab, levels = rev(lab)); brd$full <- nm
     plot_ly(brd, x=~index, y=~lab, type="bar", orientation="h", marker=list(color=genus_col(brd$genus)),
-      text=~paste0(genus), customdata=~ubiquity,
-      hovertemplate="%{y}<br>%{x:.2f} per 24 trap-hours · on %{customdata}% of sampled intervals · %{text}<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, xaxis=list(title="Activity index (mosquitoes / 24 trap-hours)"), yaxis=list(title=""), margin=list(l=180, t=34),
-        annotations=list(list(text=sprintf("at <b>%s</b> · this site only · colour = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=11))))
+      text=~full, textposition="none", customdata=~ubiquity,
+      hovertemplate="%{text}<br>%{x:.2f} per 24 trap-hours · on %{customdata}% of sampled intervals<extra></extra>") %>%
+      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE,
+        xaxis=list(title=if (narrow) "per 24 trap-hours" else "Activity index (mosquitoes / 24 trap-hours)", nticks=if (narrow) 4 else NULL, tickangle=0),
+        yaxis=list(title="", automargin=TRUE), margin=list(l=if (narrow) 10 else 180, t=34),
+        annotations=list(list(text=sprintf(if (narrow) "at <b>%s</b>" else "at <b>%s</b> · this site only · color = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=11))))
   })
   output$overviewInsight <- renderUI({
     brd <- rv$board
@@ -274,8 +290,11 @@ server <- function(input, output, session) {
     sv <- site_vectors(rv$obs, rv$nocc, rv$tn, rv$effw)
     coarse <- if (!is.null(sv) && is.finite(sv$coarse_share %||% NA) && sv$coarse_share >= 0.05)
       sprintf(" %.0f%% of the catch was identified only to genus or family; it is in the site index but not on this species chart.", 100 * sv$coarse_share) else ""
-    insight_banner("activity", tone="navy", HTML(sprintf("<b>%s</b> is the most-active mosquito here (%.2f per 24 trap-hours); <b>%s</b> is the most widespread (on %.0f%% of sampled intervals). The site holds <span class='ci-hero'>%d</span> species.%s",
-      htmltools::htmlEscape(top$vernacular %||% top$scientificName), top$index, htmltools::htmlEscape(ubi$vernacular %||% ubi$scientificName), ubi$ubiquity, nrow(brd), coarse)))
+    top_nm <- htmltools::htmlEscape(top$vernacular %||% top$scientificName); ubi_nm <- htmltools::htmlEscape(ubi$vernacular %||% ubi$scientificName)
+    lead <- if (identical(top_nm, ubi_nm))
+      sprintf("<b>%s</b> is both the most active mosquito here (%s per 24 trap-hours) and the most widespread (on %.0f%% of sampled intervals).", top_nm, fmt_index(top$index), ubi$ubiquity)
+    else sprintf("<b>%s</b> is the most active mosquito here (%s per 24 trap-hours); <b>%s</b> is the most widespread (on %.0f%% of sampled intervals).", top_nm, fmt_index(top$index), ubi_nm, ubi$ubiquity)
+    insight_banner("activity", tone="navy", HTML(sprintf("%s The site holds <span class='ci-hero'>%d</span> species.%s", lead, nrow(brd), coarse)))
   })
   output$siteInsights <- renderUI({
     req(!is.null(rv$obs), !is.null(rv$effort))
@@ -291,16 +310,12 @@ server <- function(input, output, session) {
     }
     ch <- chao2_collections(rv$obs, rv$nocc)
     yrs <- range(rv$meta$years %||% rv$obs$year, na.rm=TRUE); yr_lab <- if (yrs[1]==yrs[2]) as.character(yrs[1]) else sprintf("%d to %d", yrs[1], yrs[2])
-    top <- brd[which.max(brd$index),]; ubi <- brd[which.max(brd$ubiquity),]
-    nm <- function(r) r$vernacular %||% r$scientificName
     gs <- genus_share(rv$obs); culex <- if (!is.null(gs)) gs$share[gs$genus=="Culex"] else NA
     pts <- c(
       sprintf("Over <b>%s</b>, NEON recorded about <b>%s</b> 24-hour units of trap effort with a known catch here and an estimated <b>%s</b> mosquitoes from <b>%d</b> identified species.",
-        yr_lab, fmt_int(rv$tn), fmt_int(sum(brd$total)), nrow(brd)),
-      sprintf("The most-active mosquito is <b><i>%s</i></b>, about <b>%.2f</b> per 24 trap-hours; the most <i>widespread</i> is <b><i>%s</i></b>, on <b>%.0f%%</b> of sampled intervals.",
-        htmltools::htmlEscape(top$scientificName), top$index, htmltools::htmlEscape(ubi$scientificName), ubi$ubiquity))
+        yr_lab, fmt_int(rv$tn), fmt_int(sum(brd$total)), nrow(brd)))
     if (length(culex) && !is.na(culex) && culex > 0)
-      pts <- c(pts, sprintf("<b>Culex</b> makes up about <b>%.0f%%</b> of the catch here. Some species in this genus are important vectors, but this catch product does not test for a pathogen or measure health risk.", culex))
+      pts <- c(pts, sprintf("<b>Culex</b> makes up about <b>%.0f%%</b> of the catch here. Some Culex species are West Nile virus vectors, but this is trap activity only, not an infection or health-risk measure.", culex))
     if (!is.null(ch)) {
       cov <- site_coverage(rv$obs, rv$nocc)
       ci_ok <- is.finite(ch$ci_lo) && is.finite(ch$ci_hi)
@@ -308,9 +323,8 @@ server <- function(input, output, session) {
         pts <- c(pts, if (ci_ok) sprintf("Traps caught <b>%d</b> species. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found, so the ones still missing are rare in these traps. Chao2 puts the total at <b>%.0f to %.0f</b> species, a wide range because %s turned up exactly twice.", ch$S_obs, round(100 * cov), ch$ci_lo, ch$ci_hi, q2_phrase(ch$Q2))
           else sprintf("Traps caught <b>%d</b> species. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found. Chao2 gives about <b>%.0f</b>, a volatile estimate because %s turned up exactly twice.", ch$S_obs, round(100 * cov), ch$chao2, q2_phrase(ch$Q2)))
       else
-        pts <- c(pts, sprintf("Traps caught <b>%d</b> species; <b>Chao2</b> (across %s sampled intervals) estimates at least <b>%.0f</b> really use the site. CO2 traps miss day-active and rare mosquitoes.", ch$S_obs, fmt_int(ch$m), ch$chao2))
+        pts <- c(pts, sprintf("Traps caught <b>%d</b> species; <b>Chao2</b> (across %s sampled intervals) estimates at least <b>%.0f</b> really use the site. CO₂ traps miss day-active and rare mosquitoes.", ch$S_obs, fmt_int(ch$m), ch$chao2))
     }
-    pts <- c(pts, "Remember: these are a <b>within-site activity index</b>, not a census, and the catch is mostly host-seeking females. Open any species' profile for its sex split and data-quality flags.")
     tags$ul(class="insight-list", lapply(pts, function(t) tags$li(HTML(t))))
   })
 
@@ -321,29 +335,36 @@ server <- function(input, output, session) {
     sx$share <- round(100 * sx$count / max(1, sum(sx$count)), 1)
     p <- plot_ly()
     for (i in seq_len(nrow(gs))) p <- p %>% add_trace(x = gs$share[i], y = "By genus", type="bar", orientation="h",
-      name = gs$genus[i], legendgroup="g", marker=list(color=genus_col(gs$genus[i])),
+      name = gs$genus[i], showlegend = FALSE, marker=list(color=genus_col(gs$genus[i])),
       hovertemplate=sprintf("%s · %.1f%% of catch<extra></extra>", gs$genus[i], gs$share[i]))
-    # sex traces are NOT in the legend: the locked sex palette reuses two genus hues
-    # (Female=Aedes violet, Male=Anopheles cyan), so a shared legend collides. The
-    # per-segment hover + the fixed F/M/U stack order identify them instead.
+    # No plotly legend: the locked sex palette reuses two genus hues (Female =
+    # Aedes violet, Male = Anopheles cyan), so the key is two labelled HTML rows
+    # under the banner (compInsight), which also wrap on a phone.
     for (i in seq_len(nrow(sx))) { lab <- unname(sex_lab[sx$sex[i]])
       p <- p %>% add_trace(x = sx$share[i], y = "By sex", type="bar", orientation="h",
-        name = lab, legendgroup="s", showlegend = FALSE, marker=list(color=sex_col(sx$sex[i])),
+        name = lab, showlegend = FALSE, marker=list(color=sex_col(sx$sex[i])),
         hovertemplate=sprintf("%s · %.1f%% of all catch<extra></extra>", lab, sx$share[i])) }
-    p %>% plotly_theme() %>% plotly::layout(barmode="stack", showlegend=TRUE,
-      legend=list(orientation="h", x=0, y=-0.35, yanchor="top"),
-      xaxis=list(title="", ticksuffix="%", range=c(0,100)), yaxis=list(title=""), margin=list(l=70, t=20, b=70))
+    p %>% plotly_theme() %>% plotly::layout(barmode="stack", showlegend=FALSE,
+      xaxis=list(title="", ticksuffix="%", range=c(0,100)),
+      yaxis=list(title="", categoryorder="array", categoryarray=c("By sex", "By genus")), margin=list(l=70, t=6, b=30))
   })
   output$compInsight <- renderUI({
     req(!is.null(rv$obs)); gs <- genus_share(rv$obs); sx <- sex_split(rv$obs)
     if (is.null(gs) || is.null(sx)) return(insight_banner("circle", tone="terra",
       "No eligible target catch is available, so genus and sex composition are not estimated."))
     f <- sum(sx$count[sx$sex=="F"]); m <- sum(sx$count[sx$sex=="M"]); u <- sum(sx$count[sx$sex=="U"])
-    femp <- if (f + m > 0) round(100 * f / (f + m)) else NA_real_           # of SEXED — same denominator as the hero badge
+    femp <- if (f + m > 0) share_num(100 * f / (f + m)) else NA_real_       # of SEXED, the same denominator as the hero badge
     pct_u <- round(100 * u / max(1, f + m + u))
-    insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. Female-heavy is the CO2 trap doing its job, not a population sex ratio.",
+    chip <- function(name, col, share) tags$span(class = "comp-chip", tags$i(class = "comp-sw", style = sprintf("background:%s", col)), sprintf("%s %s", name, share))
+    sx_in <- sx[sx$count > 0, , drop = FALSE]
+    key <- div(class = "comp-key",
+      div(class = "comp-key-row", tags$span(class = "comp-key-lab", "Genus"),
+        lapply(seq_len(nrow(gs)), function(i) chip(gs$genus[i], genus_col(gs$genus[i]), share_lab(100 * gs$total[i] / sum(gs$total))))),
+      div(class = "comp-key-row", tags$span(class = "comp-key-lab", "Sex"),
+        lapply(seq_len(nrow(sx_in)), function(i) chip(unname(sex_lab[sx_in$sex[i]]), sex_col(sx_in$sex[i]), share_lab(100 * sx_in$count[i] / sum(sx$count))))))
+    tagList(insight_banner("pie-chart", tone="terra", HTML(sprintf("The catch is <b>%.0f%%</b> %s, and <span class='ci-hero'>%s%% of the sexed mosquitoes are female</span>%s. CO₂ traps mainly draw host-seeking females, so this split describes the trap, not the population.",
       gs$share[1], htmltools::htmlEscape(gs$genus[1]), ifelse(is.na(femp), "n/a", as.character(femp)),
-      if (pct_u >= 20) sprintf(" (%d%% of the catch was left unsexed)", pct_u) else "")))
+      if (pct_u >= 20) sprintf(" (%d%% of the catch was left unsexed)", pct_u) else ""))), key)
   })
 
   # ---- Site-level data quality (Overview) ----
@@ -416,7 +437,7 @@ server <- function(input, output, session) {
     yrs <- rv$meta$years %||% integer(0)
     era_txt <- paste0(
       if (length(yrs) && min(yrs) < 2018 && max(yrs) >= 2018) " Two trapping designs are pooled here: from 2018 each bout has one night instead of two." else "",
-      if (length(yrs) && max(yrs) >= 2024) " From 2024 NEON baited the traps with CO2 canisters instead of dry ice." else "",
+      if (length(yrs) && max(yrs) >= 2024) " From 2024 NEON baited the traps with CO₂ canisters instead of dry ice." else "",
       if (identical(rv$site, "PUUM") && max(yrs) >= 2022) " At PUUM canisters replaced dry ice in mid-2022." else "")
     body <- if (reg == "monsoon")
       "The activity peak overlaps this site's <b>summer-monsoon window</b>, a descriptive pattern consistent with rain-created habitat and emergence timing; it does not show that rain caused the peak."
@@ -458,13 +479,13 @@ server <- function(input, output, session) {
   output$accumInsight <- renderUI({
     ac <- accum(); req(!is.null(ac))
     if (!any(ac$richness > 0)) return(insight_banner("circle", tone="pine",
-      HTML(sprintf("Across <b>%d sampled intervals</b>, no eligible mosquito species accumulated. Supported sampled zeros remain visible; this does not prove mosquitoes were absent outside the trap method.",nrow(ac)))))
+      HTML(sprintf("Across <b>%s sampled intervals</b>, no eligible mosquito species accumulated. Supported sampled zeros remain visible; this does not prove mosquitoes were absent outside the trap method.", fmt_int(nrow(ac))))))
     si <- site_incidence(rv$obs, rv$nocc)
     gain <- if (is.null(si)) NA_real_ else length(si$Y) - rarefy_incidence(si$Y, si$T, floor(0.9 * si$T))
     cov <- site_coverage(rv$obs, rv$nocc)
     rising <- is.finite(gain) && (gain >= 1 || (is.finite(cov) && cov < 0.95))
-    insight_banner("graph-up", tone="pine", HTML(sprintf("By <b>%d</b> sampled intervals, <span class='ci-hero'>%.0f</span> species had turned up.%s",
-      ac$occasions[nrow(ac)], ac$richness[nrow(ac)],
+    insight_banner("graph-up", tone="pine", HTML(sprintf("By <b>%s</b> sampled intervals, <span class='ci-hero'>%.0f</span> species had turned up.%s",
+      fmt_int(ac$occasions[nrow(ac)]), ac$richness[nrow(ac)],
       if (rising) sprintf(" The last tenth of trapping added about %.0f new species, so more trapping would likely find more.", gain)
       else " The last tenth of trapping added under one new species.")))
   })
@@ -484,14 +505,15 @@ server <- function(input, output, session) {
       if (ch$unstable) p(class="pop-caveat", bsicons::bs_icon("exclamation-triangle"),
         sprintf(" %s %s caught at exactly two occasions (Q2 = %d), so this point estimate is volatile. Read the range and the coverage, not the single number.",
           sub("^only", "Only", sub("^no", "No", q2_phrase(ch$Q2))), if (ch$Q2 == 1) "was" else "were", ch$Q2)))
+    chao_box <- function(txt) div(class = "chart-insight ci-gold", bsicons::bs_icon("calculator"), div(class = "ci-text", HTML(txt)), chao_pop)
     if (ch$unstable && is.finite(cov))
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found, so the ones still missing are rare in these traps. Chao2 puts the total at <b>%s</b>, a wide range because %s turned up exactly twice. ", ch$S_obs, ch$m, round(100 * cov), ci_txt, q2_phrase(ch$Q2))), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. Sample coverage is <b>%.0f%%</b>: almost every trap record belongs to a species already found, so the ones still missing are rare in these traps. Chao2 puts the total at <b>%s</b>, a wide range because %s turned up exactly twice.", ch$S_obs, fmt_int(ch$m), round(100 * cov), ci_txt, q2_phrase(ch$Q2)))
     else if (uncaught == 0)
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. <b>Chao2</b> finds no sign of species the traps are missing.",
-        ch$S_obs, ch$m)), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. <b>Chao2</b> finds no sign of species the traps are missing.",
+        ch$S_obs, fmt_int(ch$m)))
     else
-      insight_banner("calculator", tone="gold", HTML(sprintf("Caught <b>%d</b> species across %d sampled intervals. <b>Chao2</b> estimates <span class='ci-hero'>%.0f</span> use the site (95%% CI %s). Roughly <b>%.0f</b> remain uncaught.",
-        ch$S_obs, ch$m, ch$chao2, ci_txt, uncaught)), chao_pop)
+      chao_box(sprintf("Caught <b>%d</b> species across %s sampled intervals. <b>Chao2</b> estimates <span class='ci-hero'>%.0f</span> use the site (95%% CI %s). Roughly <b>%.0f</b> remain uncaught.",
+        ch$S_obs, fmt_int(ch$m), ch$chao2, ci_txt, uncaught))
   })
 
   # ---- Swarm Board (flagship) ----
@@ -502,8 +524,8 @@ server <- function(input, output, session) {
     brd$col <- genus_col(brd$genus); brd$col[!brd$reliable] <- "rgba(138,135,160,0.35)"
     brd$tip <- paste0("<span class='smt-pin-emoji'>\U0001F99F</span> <b><em>", htmltools::htmlEscape(brd$scientificName), "</em></b><br/>",
       "<em>genus ", htmltools::htmlEscape(brd$genus), "</em><br/>",
-      "<span class='smt-pin-stats'>", brd$index, " / 24 trap-hours · in ", brd$ubiquity, "% of sampled intervals<br/>",
-      ifelse(is.na(brd$female_share), "sex not recorded", paste0(brd$female_share, "% female")), " · ", round(brd$total), " caught</span>",
+      "<span class='smt-pin-stats'>", fmt_index(brd$index), " / 24 trap-hours · in ", brd$ubiquity, "% of sampled intervals<br/>",
+      ifelse(brd$female + brd$male > 0, paste0(share_lab(100 * brd$female / pmax(1e-9, brd$female + brd$male)), " female"), "sex not recorded"), " · ", fmt_int(brd$total), " caught</span>",
       ifelse(brd$reliable, "", "<br/><span class='smt-pin-rar' style='color:#ffd9a7'>⚠ few nights</span>"),
       "<br/><span class='smt-open' role='button' tabindex='0' data-tag='", htmltools::htmlEscape(brd$scientificName, attribute = TRUE), "'>\U0001F9EC Open species profile &rarr;</span>",
       "<br/><em class='smt-pin-hint'>Tap the dot to pin this card</em>")
@@ -516,15 +538,19 @@ server <- function(input, output, session) {
     mx <- stats::median(brd$ubiquity); my <- stats::median(brd$index[brd$reliable])
     xr <- range(brd$ubiquity); yr <- range(brd$index); px <- diff(xr)*0.02; py <- diff(yr)*0.02
     qlab <- function(x,y,t,xa,ya) list(text=t, x=x, y=y, xref="x", yref="y", showarrow=FALSE, xanchor=xa, yanchor=ya, font=list(color=qcol, size=10.5))
-    ann <- list(list(text=sprintf("at <b>%s</b> (this site) · each dot is a species · ubiquity × activity (not a population) · colour = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=muted, size=11)),
-      qlab(xr[2]-px, yr[2]-py, "EVERYWHERE & BUSY \U0001F525", "right", "top"),
-      qlab(xr[1]+px, yr[2]-py, "LOCALLY BUSY", "left", "top"),
-      qlab(xr[2]-px, yr[1]+py, "THINLY EVERYWHERE", "right", "bottom"),
-      qlab(xr[1]+px, yr[1]+py, "SELDOM CAUGHT", "left", "bottom"))
+    # the four corner labels overlap on a phone, so they show only where there is room
+    narrow <- is_narrow("swarmBoard")
+    ann <- c(list(list(text=sprintf(if (narrow) "at <b>%s</b> · each dot is a species" else "at <b>%s</b> (this site) · each dot is a species · ubiquity × activity (not a population) · color = genus", rv$site %||% "this site"), x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=muted, size=11))),
+      if (!narrow) list(
+        qlab(xr[2]-px, yr[2]-py, "EVERYWHERE & BUSY \U0001F525", "right", "top"),
+        qlab(xr[1]+px, yr[2]-py, "LOCALLY BUSY", "left", "top"),
+        qlab(xr[2]-px, yr[1]+py, "THINLY EVERYWHERE", "right", "bottom"),
+        qlab(xr[1]+px, yr[1]+py, "SELDOM CAUGHT", "left", "bottom")))
     if (!is.null(rv$sp)) { ir <- brd[brd$scientificName == rv$sp, ]
       if (nrow(ir)==1) p <- p %>% add_trace(x=ir$ubiquity, y=ir$index, type="scatter", mode="markers", name="★ viewing", customdata=ir$tip, showlegend=TRUE,
         marker=list(symbol="diamond", size=18, color="#e8920f", line=list(color="#fff", width=1.6)), hovertemplate=paste0("viewing ", ir$vernacular %||% ir$scientificName, "<extra></extra>")) }
-    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="Ubiquity (% of sampled intervals present)"), yaxis=list(title="Activity index (mosquitoes / 24 trap-hours)", rangemode="tozero"),
+    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title=if (narrow) "% of sampled intervals" else "Ubiquity (% of sampled intervals present)"),
+      yaxis=list(title=if (narrow) "per 24 trap-hours" else "Activity index (mosquitoes / 24 trap-hours)", rangemode="tozero"),
       shapes=list(list(type="line", xref="x", yref="paper", x0=mx, x1=mx, y0=0, y1=1, line=list(color=qcol, dash="dot", width=1)),
                   list(type="line", xref="paper", yref="y", x0=0, x1=1, y0=my, y1=my, line=list(color=qcol, dash="dot", width=1))),
       annotations=ann, hovermode="closest")
@@ -534,49 +560,74 @@ server <- function(input, output, session) {
       p("Tap a dot above and choose “Open species profile”, or use the species picker above the tabs.")))
     r <- rv$board[rv$board$scientificName == rv$sp,]; if (!nrow(r)) return(NULL)
     div(class="lab-sel", span(class="ls-emoji","\U0001F9EC"),
-      div(class="ls-body", div(class="ls-id", tags$b(em(r$scientificName)), sprintf(" · %.2f / 24 trap-hours · %.0f%% of sampled intervals", r$index, r$ubiquity)),
+      div(class="ls-body", div(class="ls-id", tags$b(em(r$scientificName)), sprintf(" · %s / 24 trap-hours · %.1f%% of sampled intervals", fmt_index(r$index), r$ubiquity)),
         div(class="ls-dom", sprintf("genus %s", r$genus))),
       actionButton("goSpFromCard", tagList(bs_icon("arrows-fullscreen"), " Open full profile"), class="btn-outline-dark btn-sm"))
   })
   observeEvent(input$goSpFromCard, nav_select("tabs","species"))
 
-  # ---- Taxon Profile (downloadable card + QC flags) ----
+  # ---- Species profile (downloadable card + QC flags) ----
+  sp_years <- reactive({ req(rv$sp); catch_by_year(rv$obs, rv$sp, rv$effw, rv$effort) })
+  # Method changes to mark on the yearly chart (docs/SCIENCE-CONTRACT.md): from
+  # 2018 one night per bout instead of two; CO2 canisters instead of dry ice from
+  # 2024, at PUUM from mid-2022. Only changes inside the years shown are drawn.
+  year_breaks <- function(yrs) {
+    can_x <- if (identical(rv$site, "PUUM")) 2022 else 2023.5
+    out <- list()
+    if (any(yrs < 2018) && any(yrs >= 2018)) out$night <- 2017.5
+    if (any(yrs < ceiling(can_x)) && any(yrs >= floor(can_x + 0.5))) out$canister <- can_x
+    out
+  }
+  # one tick per year when each gets 44 px or more (a phone card fits about six)
+  year_dtick <- function(n) { w <- session$clientData$output_yearPlot_width
+    if (is.null(w) || !is.finite(w) || w <= 0 || n < 2) 1 else max(1, ceiling(44 * n / w)) }
   output$yearPlot <- renderPlotly({
-    sci <- rv$sp; req(sci); my <- catch_by_year(rv$obs, sci, rv$effw, rv$effort); if (is.null(my) || !nrow(my)) return(note_plot("No yearly data"))
+    sci <- rv$sp; req(sci); my <- sp_years(); if (is.null(my) || !nrow(my)) return(note_plot("No yearly data"))
     bar_col <- genus_col((rv$board$genus[rv$board$scientificName == sci])[1] %||% "other")
     if (isTRUE(my$raw[1])) return(plot_ly(my, x=~year, y=~mosquitoes, type="bar", marker=list(color=bar_col),
             hovertemplate="%{x}<br>%{y} caught (est., raw)<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(xaxis=list(title="Year", dtick=1, tickformat="d"), yaxis=list(title="Mosquitoes caught (raw)"), margin=list(l=46,r=10,t=10,b=40)))
+      plotly_theme(legend=FALSE) %>% plotly::layout(xaxis=list(title="", dtick=1, tickformat="d"), yaxis=list(title="caught (raw)"), margin=list(l=46,r=10,t=10,b=28)))
     my$col <- ifelse(my$partial, "rgba(138,135,160,0.45)", bar_col)
     my$tip <- sprintf("%d: %.2f per 24 trap-hours<br>%s caught over %s effort units (%d weeks)%s", my$year, my$index,
       fmt_int(my$mosquitoes), fmt_int(my$effort_days), my$weeks, ifelse(my$partial, "<br>part season", ""))
-    shp <- list()
-    if (any(my$year < 2018) && any(my$year >= 2018))
-      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=2017.5, x1=2017.5, y0=0, y1=1, line=list(color="#8a87a0", dash="dash", width=1))
-    if (any(my$year >= 2024) && any(my$year < 2024))
-      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=2023.5, x1=2023.5, y0=0, y1=1, line=list(color="#8a87a0", dash="dot", width=1))
+    brk <- year_breaks(my$year); shp <- list()
+    if (!is.null(brk$night))
+      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=brk$night, x1=brk$night, y0=0, y1=1, line=list(color="#8a87a0", dash="dash", width=1))
+    if (!is.null(brk$canister))
+      shp[[length(shp) + 1L]] <- list(type="line", xref="x", yref="paper", x0=brk$canister, x1=brk$canister, y0=0, y1=1, line=list(color="#8a87a0", dash="dot", width=1))
+    # the section title above the chart names the unit, so the axes carry no titles
     plot_ly(my, x=~year, y=~index, type="bar", marker=list(color=my$col), text=~tip, textposition="none",
             hovertemplate="%{text}<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(shapes=shp, xaxis=list(title="Year", dtick=1, tickformat="d"),
-        yaxis=list(title="Mosquitoes / 24 trap-hours", rangemode="tozero"), margin=list(l=46,r=10,t=10,b=40))
+      plotly_theme(legend=FALSE) %>% plotly::layout(shapes=shp, xaxis=list(title="", dtick=year_dtick(nrow(my)), tickformat="d", tickangle=0),
+        yaxis=list(title="", rangemode="tozero"), margin=list(l=40,r=10,t=10,b=28))
   })
   output$sexPlot <- renderPlotly({
     sci <- rv$sp; req(sci); sx <- sex_split(rv$obs, sci); if (is.null(sx) || !sum(sx$count)) return(note_plot("No sex data"))
     sx$lab <- unname(sex_lab[sx$sex]); sx <- sx[sx$count > 0, ]
-    plot_ly(sx, labels=~lab, values=~count, type="pie", hole=0.55, sort=FALSE,
-      marker=list(colors=sex_col(sx$sex)), textinfo="label+percent",
-      hovertemplate="%{label}<br>%{value} (%{percent})<extra></extra>") %>%
-      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, margin=list(l=10,r=10,t=10,b=10))
+    sx$key <- sprintf("%s %s", sx$lab, share_lab(100 * sx$count / sum(sx$count)))
+    plot_ly(sx, labels=~key, values=~count, type="pie", hole=0.55, sort=FALSE, direction="clockwise",
+      domain=list(x=c(0, 0.42), y=c(0, 1)), marker=list(colors=sex_col(sx$sex)), textinfo="none", text=~lab,
+      hovertemplate="%{text}<br>%{value:,.0f} caught<extra></extra>") %>%
+      plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=TRUE,
+        legend=list(orientation="v", x=0.46, xanchor="left", y=0.5, yanchor="middle"), margin=list(l=10,r=10,t=10,b=10))
   })
   qc <- reactive({ req(rv$sp); mos_qc(rv$obs, rv$sp, rv$traps) })
   qc_icon <- function(level) switch(level, high = "exclamation-octagon-fill", warn = "exclamation-triangle-fill", info = "info-circle-fill", "check-circle-fill")
 
   output$speciesProfile <- renderUI({
     if (is.null(rv$sp)) return(div(class="qc-empty", div(class="qc-empty-icon","\U0001F99F"), h4("Pick a species to open its profile"),
-      p("Use the Swarm Board (tap a dot → “Open species profile”) or the species picker above the tabs.")))
+      p("Use the Swarm Board (tap a dot, then “Open species profile”) or the species picker above the tabs.")))
     r <- rv$board[rv$board$scientificName == rv$sp,]; req(nrow(r)==1)
     tile <- function(v,l) div(class="qc-tile", div(class="qc-tile-v", v), div(class="qc-tile-l", l))
     qf <- qc()$flags
+    my <- sp_years(); has_yrs <- !is.null(my) && nrow(my) && !isTRUE(my$raw[1])
+    brk <- if (has_yrs) year_breaks(my$year) else list()
+    year_txt <- c(
+      if (!is.null(brk$night)) "Dashed line: from 2018 each trapping bout has one night instead of two.",
+      if (!is.null(brk$canister)) if (identical(rv$site, "PUUM")) "Dotted line: from mid-2022 the PUUM traps use CO₂ canisters instead of dry ice."
+        else "Dotted line: from 2024 the traps use CO₂ canisters instead of dry ice.",
+      if (has_yrs && any(my$partial %in% TRUE)) "Grey bars: years trapped for under half the usual weeks.")
+    year_note <- if (length(year_txt)) p(class = "qc-cap-note year-note", paste(year_txt, collapse = " ")) else NULL
     qc_block <- tagList(
       div(class="qc-section-h", bs_icon("clipboard-check"), " Data-quality review flags ",
         tags$span(class="qcf-sub","· verify, not errors")),
@@ -596,15 +647,16 @@ server <- function(input, output, session) {
     body <- div(id="qcCardNode", class="qc-card", `data-short`=gsub("[^A-Za-z]","",substr(r$scientificName,1,20)),
       div(class="qc-head", span(class="qc-emoji","\U0001F9EC"),
         div(div(class="qc-id", em(r$scientificName)), div(class="qc-sci", sprintf("genus %s", r$genus))),
-        div(class="qc-head-badges", glow_badge(paste0(round(r$total), " caught"), DDL$sky))),
+        div(class="qc-head-badges", glow_badge(paste0(fmt_int(r$total), " caught"), DDL$sky))),
       div(class="qc-tiles",
-        tile(r$index, "per 24 trap-hours"), tile(paste0(r$ubiquity,"%"), "of sampled intervals"),
-        tile(ifelse(is.na(r$female_share), "n/a", paste0(r$female_share,"%")), "female"),
-        tile(r$n_traps, "traps"), tile(r$detections, "records"), tile(r$genus, "genus")),
-      div(class="qc-section-h", bs_icon("gender-female"), " Sex split (CO2 traps select females)"),
+        tile(fmt_index(r$index), "per 24 trap-hours"), tile(sprintf("%.1f%%", r$ubiquity), "of sampled intervals"),
+        tile(if (r$female + r$male > 0) share_lab(100 * r$female / (r$female + r$male)) else "n/a", "female"),
+        tile(fmt_int(r$n_traps), "traps"), tile(fmt_int(r$detections), "records"), tile(r$genus, "genus")),
+      div(class="qc-section-h", bs_icon("gender-female"), " Sex split (CO₂ traps select females)"),
       plotlyOutput("sexPlot", height="150px"),
       div(class="qc-section-h", bs_icon("calendar3"), " Catch per 24 trap-hours, by year"),
       plotlyOutput("yearPlot", height="150px"),
+      year_note,
       qc_block,
       p(class="qc-cap-note", style="margin-top:8px", bs_icon("info-circle"),
         " Counts are an activity index (per 24 trap-hours), not a population, and eligible large catches are subsample-scaled estimates. CO₂ traps preferentially catch host-seeking females."))
@@ -666,10 +718,10 @@ server <- function(input, output, session) {
     # visible violet ramp (never near-white) so low-metric markers still read on a light basemap
     pal <- leaflet::colorNumeric(c("#cdb6ff","#9d7bff","#7c52e0","#4226a0"), domain=dom)
     rr <- range(g$richness, na.rm=TRUE); g$radius <- if (diff(rr)>0) 9 + 13*(g$richness-rr[1])/diff(rr) else 12
-    leaflet::leaflet(g) %>% add_suite_basemap(input$view %||% "Esri.WorldTopoMap") %>%
+    leaflet::leaflet(g) %>% add_suite_basemap(input$view %||% "Esri.WorldTopoMap") %>% leaflet_safe_remove() %>%
       leaflet::addCircleMarkers(lng=~lng, lat=~lat, radius=~radius, fillColor=pal(val), color="#2a2342", weight=1.5, fillOpacity=0.9,
         layerId=~plotID,
-        label=~lapply(sprintf("<div style='font-family:system-ui,sans-serif'><b>%s</b> · %d species · %s / 24 trap-hours<br><span style='color:#7c52e0;font-weight:700'>\U0001F446 click for the species list</span></div>", short_point(plotID), richness, ifelse(is.na(per_24h),"n/a",per_24h)), htmltools::HTML)) %>%
+        label=~lapply(sprintf("<div style='font-family:system-ui,sans-serif'><b>%s</b> · %d species · %s / 24 trap-hours<br><span style='color:#7c52e0;font-weight:700'>\U0001F446 click for the species list</span></div>", short_point(plotID), richness, fmt_index(per_24h)), htmltools::HTML)) %>%
       leaflet::addLegend("bottomright", pal=pal, values=val, title=if (metric=="richness") "species" else "per 24 trap-hours", opacity=0.9)
   })
   observeEvent(input$map_marker_click, { id <- input$map_marker_click$id; if (!is.null(id)) rv$grid <- id })
@@ -720,8 +772,8 @@ server <- function(input, output, session) {
       js_str(paste0(d$name[i], " · loading…")), js_str(d$site[i]))), character(1))
     js_info <- vapply(d$site, function(x) ea(sprintf("Shiny.setInputValue('siteInfo',%s,{priority:'event'});return false;", js_str(x))), character(1))
     pop <- sprintf("<div style='font-family:system-ui,sans-serif;min-width:170px'><b>%s · %s</b><br><span style='color:#6f6790'>%s · %s</span><br><b>%s</b> species · <b>%s</b> / 24 trap-hours<br><a href='#' style='color:#7c52e0;font-weight:700' onclick=\"%s\">\U0001F99F Explore this site &rarr;</a><br><a href='#' style='color:#6f6790' onclick=\"%s\">About this site</a></div>",
-                   e(d$site), e(d$name), e(d$blab), e(d$state), d$taxa, e(as.character(d$mos_per_24h %||% "n/a")), js_load, js_info)
-    leaflet::leaflet(d) %>% add_suite_basemap("CartoDB.Positron") %>% leaflet::setView(-96, 41, 3) %>%
+                   e(d$site), e(d$name), e(d$blab), e(d$state), d$taxa, e(fmt_index(d$mos_per_24h %||% NA)), js_load, js_info)
+    leaflet::leaflet(d) %>% add_suite_basemap("CartoDB.Positron") %>% leaflet::setView(-96, 41, 3) %>% leaflet_safe_remove() %>%
       leaflet::addCircleMarkers(lng = ~lng, lat = ~lat, radius = ~rad, fillColor = ~bcol, color = "#fff", weight = 1, fillOpacity = 0.85,
         label = ~lapply(sprintf("<b>%s</b> · %s<br>%s · %s species", htmltools::htmlEscape(site), htmltools::htmlEscape(name), blab, taxa), htmltools::HTML),
         popup = pop, popupOptions = leaflet::popupOptions(maxWidth = 300, minWidth = 230, autoPan = TRUE, keepInView = FALSE, closeOnClick = FALSE)) %>%
@@ -757,7 +809,7 @@ server <- function(input, output, session) {
       "<em>", g$biome_lab, " · ", g$state, "</em><br/>",
       "<span class='smt-pin-stats'>", temp_disp(g$warm_temp_c, unit), " warm-season · ",
       ifelse(is.na(g$monsoon_precip_mm), "no precip gauge", paste0(g$monsoon_precip_mm, " mm monsoon")), "<br/>",
-      g$taxa, " species · ", round(g$mos_per_24h, 2), " / 24 trap-hours<br/>",
+      g$taxa, " species · ", fmt_index(g$mos_per_24h), " / 24 trap-hours<br/>",
       "top: <em>", g$top_taxon, "</em></span>",
       "<br/><span class='smt-open' role='button' tabindex='0' data-action='site' data-tag='", g$site, "'>\U0001F99F Open this site &rarr;</span>",
       "<br/><em class='smt-pin-hint'>Tap the dot to pin this card</em>")
@@ -859,18 +911,23 @@ server <- function(input, output, session) {
 
   # ---- About + help ---------------------------------------------------------
   output$aboutPanel <- renderUI({
+    n_clim <- if (is.null(GRADIENT)) 0L else nrow(GRADIENT)
+    no_clim <- if (is.null(GRADIENT)) character(0) else setdiff(site_table$site, GRADIENT$site)
     div(class="about-wrap",
       div(class="about-card", h4("\U0001F99F What this is"),
-        p("An (unofficial) explorer for NEON's ", tags$b("Mosquitoes sampled from CO2 traps"), " (", tags$code("DP1.10043.001"), "). A CO2 trap releases carbon dioxide, the gas animals breathe out, and host-seeking female mosquitoes fly toward it. NEON sorts, weighs, and identifies the catch.")),
+        p("An (unofficial) explorer for NEON's ", tags$b("Mosquitoes sampled from CO2 traps"), " (", tags$code("DP1.10043.001"), "). A CO₂ trap releases carbon dioxide, the gas animals breathe out, and host-seeking female mosquitoes fly toward it. NEON sorts, weighs, and identifies the catch.")),
       div(class="about-card", h4(bs_icon("activity"), " Activity index, not population"),
         p("A CO₂ trap measures host-seeking ", tags$b("activity"), ", not a headcount. Eligible subsampled catches are scaled by ", tags$b("1 / proportionIdentified"), " and divided by sampled effort in ", tags$b("24-hour units"), ". Intervals whose catch is still pending or unknown are left out of that effort rather than counted as zero, and invalid proportions are held. The result is a ", tags$b("within-site index"), ", never a population."),
         p("Two NEON method changes run through the multi-year views: from 2018 each trapping bout has one night instead of two, and from 2024 the traps are baited with CO₂ canisters instead of dry ice (PUUM from mid-2022). The yearly chart marks both."),
         p("Almost every mosquito in the catch is ", tags$b("female"), ", because host-seeking females respond to the CO₂ plume. Read the sex split as a method signature: a near-all-female catch is expected for this trap design.")),
       div(class="about-card", h4(bs_icon("calculator"), " How many species?"),
-        p(tags$b("Chao2"), " (incidence-based) estimates how many species use the site beyond those caught. The sampling unit is a ", tags$b("collection occasion"), " (one sampled interval), so revisits aren't double-counted. CO2 traps miss day-active and rare mosquitoes.")),
+        p(tags$b("Chao2"), " (incidence-based) estimates how many species use the site beyond those caught. The sampling unit is a ", tags$b("collection occasion"), " (one sampled interval), so revisits aren't double-counted. CO₂ traps miss day-active and rare mosquitoes.")),
       div(class="about-card", h4(bs_icon("globe-americas"), " Across the continent"),
-        p(sprintf("NEON's %s roster contains ", MOS_RELEASE$release), tags$b(sprintf("%d terrestrial sites", nrow(site_table))), ". The ", tags$b("Across the continent"), " tab places climate-supported sites by warm-season conditions against their mosquito communities. PUUM remains available throughout the mosquito explorer but is held from this climate overlay until an equivalent pinned environmental bundle is available."),
-        p("Richness is ", tags$b("rarefied to a common number of sampled intervals"), " (Colwell et al. 2012). It is a ", tags$b("space-for-time"), " comparison, 47 places at once, not one place warming, so it is correlational, confounded by biome and latitude. Activity is a within-site index, so sites are compared by direction, never by who has the higher raw catch.")),
+        p(sprintf("NEON's %s roster contains ", MOS_RELEASE$release), tags$b(sprintf("%d terrestrial sites", nrow(site_table))), ". The ", tags$b("Across the continent"), " tab places the sites with bundled climate data by warm-season conditions against their mosquito communities.",
+          if (length(no_clim)) sprintf(" %s %s left off that chart because %s climate data %s not bundled yet; every other view includes %s.",
+            paste(no_clim, collapse = ", "), if (length(no_clim) == 1) "is" else "are", if (length(no_clim) == 1) "its" else "their",
+            "are", if (length(no_clim) == 1) "it" else "them")),
+        p("Richness is ", tags$b("rarefied to a common number of sampled intervals"), " (Colwell et al. 2012). It is a ", tags$b("space-for-time"), sprintf(" comparison, %d places at once, not one place warming, so it is correlational, confounded by biome and latitude. Activity is a within-site index, so sites are compared by direction, never by who has the higher raw catch.", n_clim))),
       div(class="about-card", h4(bs_icon("shield-exclamation"), " The vector angle"),
         p("Some ", tags$b("Culex"), " species are important West Nile virus vectors, but this explorer uses the mosquito catch product only. It does ", tags$b("not"), " test for a virus or estimate transmission, exposure, or health risk.")),
       div(class="about-card", h4(bs_icon("award"), " Data attribution & license"),
@@ -895,9 +952,9 @@ server <- function(input, output, session) {
   observeEvent(input$help, showModal(modalDialog(easyClose=TRUE, title=tagList(bs_icon("question-circle"), " How it works"),
     tags$ul(
       tags$li(HTML("Pick a <b>site</b>: tap a dot on the map, or pick one by name in the panel below the map.")),
-      tags$li(HTML("<b>The Pulse</b> · the seasonal activity curve against the monsoon, plus a Chao2 estimate of how many species use the site.")),
+      tags$li(HTML("<b>The Pulse</b> · the seasonal activity curve, with the summer-rain window where NEON has a rain gauge, plus a Chao2 estimate of how many species use the site.")),
       tags$li(HTML("<b>Swarm Board</b> · every species by ubiquity × activity; <b>tap one</b> to pin its card, then “Open species profile”.")),
-      tags$li(HTML("<b>Taxon Profile</b> · the sex split, yearly catch, data-quality flags, and downloads.")),
+      tags$li(HTML("<b>Species profile</b> · the sex split, yearly catch, data-quality flags, and downloads.")),
       tags$li(HTML("Counts are an <b>activity index</b> (per 24 trap-hours), not a population, and the catch is mostly host-seeking females."))),
     footer=modalButton("Got it"))))
 }
