@@ -391,7 +391,8 @@ error before responsive/browser acceptance.
 Prove the app works on desktop and phone, fix what was broken, simplify, and
 polish copy, number formats and the phone layout; rewrite the README with a
 walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
-`2880c0c`. No statistic, estimator, QC rule, schema, bundle or workflow changed.
+`2880c0c`. No statistic, estimator, QC rule, schema or bundle changed; the
+one workflow change pins `shiny` where `manifest.json` is written.
 
 ### Commits
 
@@ -420,6 +421,10 @@ walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
 - `5e37d72` Esri credits without the em dash, aligned climate controls,
   number-only right alignment in the search tables.
 - `836032b`, `9bee32a` README, `assets/` screenshots, `.gitignore`.
+- `1d1632d` the October refresh note corrected (below).
+- `e13d9d1` `shiny@1.14.0` pinned in `ci.yml` and the refresh validator, both
+  cache keys rolled (see Manifest).
+- The last commit promotes the validated manifest and updates these notes.
 
 ### Evidence (local, R 4.5.2 on macOS, port 7419, 2026-12-04)
 
@@ -438,15 +443,24 @@ walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
   source step: all pass. `scripts/verify_bundle.R` passes every bundle check
   (47 files, 99,456 valid opportunities, 46,341 supported zeros, 183,419 catch
   rows, 3,343 held rows) and fails only on the manifest checksums of the five
-  app files this branch edits, as expected before promotion.
+  app files this branch edits, as expected before promotion. With the promoted
+  manifest it passes in full ("OK: Mosquito release, opportunities, zeros,
+  indexes, and manifest passed").
 
 ### Manifest
 
 Local R differs from the pinned runtime, so `manifest.json` is not written
-here. Promote the `mosquito-manifest-<head>` artifact that `ci.yml` uploads
-after its tests pass (never an `-UNVALIDATED-` one), check that only the
-checksums of the edited files change, commit it, and require green CI on that
-head.
+here; it is promoted from the validated `mosquito-manifest-<head>` artifact.
+The first PR run (`47455362483`) passed every test but its artifact moved
+`shiny` from 1.14.0 to 1.15.0 and added `watcher` 0.2.0: `ci.yml` and the
+refresh validator installed bare `shiny`, which resolved to CRAN's 1.15.0
+(published 2026-11-20) from source. That artifact was not promoted.
+`e13d9d1` pins `shiny@1.14.0` in both lists and rolls both cache keys, as
+PR #10 did for `bslib`. The artifact of run `47457839972` was compared
+package by package with the committed manifest before promotion: same 91
+package versions, terra 1.8-50, no neonUtilities; it differs in the five
+edited files' checksums and in `glue`'s `Built` line (Posit's snapshot
+rebuilt that binary on 2026-12-01).
 
 ### Refresh loop
 
@@ -459,13 +473,17 @@ branches (39186286496, 39729695797) that merged as PRs #14 and #18; the suite
 probe counts only dispatches on `master`. The candidate on
 `automation/mosquito-release-2026` adds a `data_through` column to
 `data/source-receipt.csv` and that file's manifest checksum; no bundle bytes
-change. Verdict: merge it (a person opens the PR). Until it merges, each
-first-week run republishes the same change as a new commit with a "Replacing a
-waiting candidate" warning. Its manifest line and this branch's lines do not
-overlap.
+change. Verdict: rebuild first. Its manifest records `glue`'s old binary build
+and predates the shiny pin, so its CI cannot pass now. A first-week run on
+`master` before this branch merges republishes the receipt change with shiny
+1.15.0 and `watcher` in the manifest, and the publisher labels a
+manifest-only change "Provenance only" with no issue: do not merge that one.
+After this branch merges, the next full run publishes a candidate that CI can
+reproduce.
 
 ### Next action
 
-The lead reviews the draft PR, merges the review-branch candidate and this
-branch in either order, and watches `post-deploy.yml` confirm Connect serves
-the merged revision.
+The lead reviews the draft PR and merges it once CI is green on its final
+head, ideally before the 2026-12-05 13:17 UTC run so that run publishes a
+clean candidate; then `post-deploy.yml` confirms Connect serves the merged
+revision. The waiting candidate is superseded by the next full run.

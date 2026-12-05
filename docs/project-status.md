@@ -37,10 +37,20 @@ Last updated 2026-12-04.
 - Waiting review branch: `automation/mosquito-release-2026` (2026-11-07, one
   commit ahead of `master`, none behind) changes only `data/source-receipt.csv`
   (a `data_through` column per site) and that file's manifest checksum. No
-  bundle bytes change. It needs a person to open the PR and merge it. Until it
-  merges, each first-week run republishes the same change as a new commit and
-  logs a "Replacing a waiting candidate" warning; merge whichever head is
-  waiting.
+  bundle bytes change, but do not merge it as it stands: its manifest was
+  written before the runtime drift below, so CI can no longer reproduce it.
+  Until a candidate merges, each first-week run republishes the change as a new
+  commit with a "Replacing a waiting candidate" warning.
+- Runtime drift (found 2026-12-04): the manifest-writing jobs installed bare
+  `shiny`, which resolved to CRAN's 1.15.0 (2026-11-20) and pulled in a new
+  compiled import, `watcher`; Posit's snapshot also rebuilt `glue` on
+  2026-12-01, which changes its `Built` line. Any manifest check run since
+  then fails against a manifest written before. Branch
+  `polish/2026-12-cleanup` pins `shiny@1.14.0` in `ci.yml` and the refresh
+  validator. A refresh that runs on `master` before that merges publishes a
+  manifest with shiny 1.15.0 and `watcher` under "Provenance only": do not
+  merge that candidate. After the pin merges, the next full run publishes a
+  clean one.
 - Post-deploy: `scripts/post_deploy_smoke.sh` requires the Pages poster marker
   and a Connect page whose `neon-app-revision` meta matches the md5 of the
   merged `manifest.json`.
@@ -67,6 +77,8 @@ Last updated 2026-12-04.
 - Removed dead code (the old live-fetch and demo paths, unused site helpers
   and about 5.7 KB of unused CSS).
 - README rewritten with a walkthrough and screenshots in `assets/`.
+- Pinned `shiny@1.14.0` in the two jobs that write `manifest.json` (see Runtime
+  drift above); the promoted manifest keeps every package version.
 
 ## Deliberately deferred
 
