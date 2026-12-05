@@ -514,3 +514,23 @@ a.search-go:hover { text-decoration: underline; }
   .site-qc-tbl td:first-child { font-weight: 700; color: var(--ink); }
   .site-qc-tbl td:last-child { grid-column: 1 / -1; margin-top: 2px; color: var(--ink2); }
 }
+
+/* ---- sampling effort: the one caption line under effort-sensitive charts,
+   its "How this site was sampled" link, and that view's table and notes ---- */
+.effort-cap { margin: 6px 2px 2px; line-height: 1.45; }
+.how-sampled { background: none; border: 0; padding: 0; font: inherit; color: var(--violet); font-weight: 600;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.how-sampled:hover, .how-sampled:focus-visible { color: var(--violet2, #5e39c4); }
+.how-sampled:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
+.hero-band .effort-cap { margin: 8px 2px 0; }
+.site-browse-body > .effort-cap { margin: 2px 4px 10px; }
+.how-tbl-wrap { max-height: 46vh; overflow-y: auto; margin: 8px 0 12px; }
+.how-tbl td.grid-num, .how-tbl th.grid-num { text-align: right; white-space: nowrap; }
+.how-tbl tr.how-thin td { color: var(--muted); }
+.how-notes-h { font-size: 14px; font-weight: 800; color: var(--violet); margin: 14px 0 6px; }
+.how-notes { padding-left: 18px; margin: 0; font-size: 13px; line-height: 1.5; }
+.how-notes li { margin-bottom: 6px; }
+@media (max-width: 560px) {
+  .how-tbl { font-size: 12px; }
+  .how-tbl th, .how-tbl td { padding: 4px 5px; }
+}
