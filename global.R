@@ -25,6 +25,11 @@ suppressPackageStartupMessages({
 # choices stay exactly as they are and any non-CARTO provider passes straight
 # through. Without the key it falls back to Esri's keyless grey canvas — clean,
 # but content-free past z16 at rural sites, so the cap keeps the zoom honest.
+# The site map's Esri layers keep leaflet-providers' credits word for word,
+# minus the dash after "Tiles (c) Esri".
+ESRI_CREDITS <- c(
+  Esri.WorldTopoMap = "Tiles &copy; Esri, sources: Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community",
+  Esri.WorldImagery = "Tiles &copy; Esri, sources: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community")
 add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
   variant <- switch(basemap,
     "light_all" = ,
@@ -32,9 +37,11 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
     "dark_all" = ,
     "CartoDB.DarkMatter" = "dark_all",
     NULL)
-  if (is.null(variant))
-    return(leaflet::addProviderTiles(map, basemap,
-      options = leaflet::providerTileOptions(noWrap = noWrap)))
+  if (is.null(variant)) {
+    opts <- leaflet::providerTileOptions(noWrap = noWrap)
+    if (basemap %in% names(ESRI_CREDITS)) opts$attribution <- ESRI_CREDITS[[basemap]]
+    return(leaflet::addProviderTiles(map, basemap, options = opts))
+  }
   key <- Sys.getenv("CARTO_BASEMAP_KEY", "")
   if (nzchar(key)) {
     leaflet::addTiles(map,
@@ -49,21 +56,65 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
       urlTemplate = sprintf(
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_%s_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         if (identical(variant, "dark_all")) "Dark" else "Light"),
-      attribution = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+      attribution = 'Tiles &copy; Esri, sources: Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
       options = leaflet::tileOptions(maxNativeZoom = 16, maxZoom = 19, noWrap = noWrap))
   }
 }
+# The leaflet R binding removes the old map and builds a new one on every
+# re-render. Leaflet 1.3.1's map.remove() leaves the 200 ms 'moveend' timer of a
+# window-resize invalidateSize() running, so a tab switch just before a site map
+# re-rendered fired 'moveend' on the removed map: a console TypeError
+# ("reading '_leaflet_pos'") on phones. Clearing the pending resize work first
+# keeps the console clean; the visible map is unchanged.
+leaflet_safe_remove <- function(map) htmlwidgets::onRender(map, "function(el, x) {
+  var m = (this && this.getMap) ? this.getMap() : this;
+  if (!m || !m.remove || m._safeRemove) return;
+  m._safeRemove = true;
+  var remove = m.remove;
+  m.remove = function () {
+    clearTimeout(this._sizeTimer);
+    if (window.cancelAnimationFrame && this._resizeRequest) window.cancelAnimationFrame(this._resizeRequest);
+    return remove.apply(this, arguments);
+  };
+}")
 
+source("R/mos_release.R", local = FALSE)
 source("R/site_metadata.R", local = FALSE)
 source("R/mos_helpers.R",   local = FALSE)
+source("R/mos_report_pdf.R", local = FALSE)
 
 NEON_DPID <- "DP1.10043.001"   # Mosquitoes sampled from CO2 traps
-.NEON_PKG <- paste0("neon", "Utilities")
-LIVE_FETCH <- (Sys.getenv("MOS_LIVE", "0") != "0") && requireNamespace(.NEON_PKG, quietly = TRUE)
+
+# Build identity the post-deploy smoke compares with the merged commit's manifest.
+APP_REVISION <- if (file.exists("manifest.json")) unname(tools::md5sum("manifest.json")) else "unknown"
+
+# The NEON explorer suite, for the in-app registry (About) and the persistent
+# Atlas route. The cover keeps only the Atlas link (Living Poster V1).
+ATLAS_COVER_URL <- "https://tgilbert14.github.io/NEON-Driver-Cascade/"
+SUITE_APPS <- data.frame(
+  key = c("small-mammal", "plant-diversity", "breeding-birds", "phenology", "veg-structure",
+          "ground-beetle", "water-chem", "mosquito", "inverts", "atlas"),
+  name = c("Small Mammal Tracker", "Plant Diversity Explorer", "Breeding Bird Explorer", "Plant Phenology Explorer",
+           "Vegetation Structure Explorer", "Ground Beetle Tracker", "Water Chemistry Analyte Viewer", "Mosquito Pulse",
+           "My Little Inverts", "NEON Cross-Product Response Atlas"),
+  dpid = c("DP1.10072.001", "DP1.10058.001", "DP1.10003.001", "DP1.10055.001", "DP1.10098.001",
+           "DP1.10022.001", "DP1.20093.001", "DP1.10043.001", "DP1.20120.001", "several products"),
+  app_url = c("https://019ec337-7100-317e-5052-c3bf32ffcb79.share.connect.posit.cloud/",
+              "https://019ee109-30ae-006e-cb3b-143afeac57e3.share.connect.posit.cloud/",
+              "https://019ee116-75d9-5940-8ccd-9b8c7afabce4.share.connect.posit.cloud/",
+              "https://019ee118-bf17-1622-bd5d-e59cab3b36a7.share.connect.posit.cloud/",
+              "https://019ee110-8fd3-abae-aee3-02ea8e4274c8.share.connect.posit.cloud/",
+              "https://019ec8ff-2a4b-e0e9-871d-07a047a571d3.share.connect.posit.cloud/",
+              "https://019ebf59-b2ff-a20a-cb35-6d227ca6261a.share.connect.posit.cloud/",
+              "https://019ef0b1-0099-c999-1edc-4d47826044cc.share.connect.posit.cloud/",
+              "https://019ef4fb-c6c4-7ddf-2667-7e1021b2ef10.share.connect.posit.cloud/",
+              "https://019ee1cf-a484-44eb-a181-cd495df24b3b.share.connect.posit.cloud/"),
+  cover_url = paste0("https://tgilbert14.github.io/", c("NEON-Small-Mammal-Tracker-App", "NEON-Plant-Diversity",
+    "NEON-Breeding-Birds", "NEON-Plant-Phenology-Explorer", "NEON-Vegetation-Structure-Explorer", "NEON-Ground-Beetle-Tracker",
+    "NEON-WaterChemistry-Analyte-Viewer-App", "NEON-Mosquito-Pulse", "NEON-My-Little-Inverts", "NEON-Driver-Cascade"), "/"),
+  stringsAsFactors = FALSE)
 
 SITE_DIR  <- "data/sites"
-DEMO_PATH <- "data-sample/demo.rds"
-DEMO_META <- list(site = "SRER", label = "SRER · Santa Rita · demo")
 
 read_bundle <- function(f) {
   if (!file.exists(f)) return(NULL)
@@ -72,8 +123,11 @@ read_bundle <- function(f) {
   if (is.data.frame(out)) return(out)
   if (is.null(out$effort) || !any(out$effort$valid_effort %in% TRUE)) NULL else out
 }
-load_site_bundle <- function(site) read_bundle(file.path(SITE_DIR, paste0(site, ".rds")))
-load_demo <- function() { b <- load_site_bundle(DEMO_META$site); if (!is.null(b)) b else read_bundle(DEMO_PATH) }
+load_site_bundle <- function(site) {
+  site <- as.character(site %||% "")[1]
+  if (is.na(site) || !grepl("^[A-Z]{4}$", site)) return(NULL)   # a four-letter NEON code, never a path
+  read_bundle(file.path(SITE_DIR, paste0(site, ".rds")))
+}
 
 SITE_INDEX <- tryCatch(readRDS("data/site_index.rds"), error = function(e) NULL)
 if (!is.null(SITE_INDEX)) {
@@ -131,6 +185,18 @@ genus_col <- function(g) { out <- unname(GENUS_COL[g]); ifelse(is.na(out), unnam
 SEX_COL <- c(F = "#7c52e0", M = "#3fb6c9", U = "#9aa0b4")
 sex_col <- function(s) { s <- toupper(substr(as.character(s), 1, 1)); out <- unname(SEX_COL[s]); ifelse(is.na(out), unname(SEX_COL["U"]), out) }
 sex_lab <- c(F = "Female", M = "Male", U = "Undetermined")
+# Standard two-letter mosquito genus abbreviations (Reinert 2001), used only
+# where full binomials would crowd a phone chart. Falls back to full names if
+# two species would read the same.
+GENUS_ABBR <- c(Aedes = "Ae.", Anopheles = "An.", Culex = "Cx.", Culiseta = "Cs.", Coquillettidia = "Cq.",
+  Psorophora = "Ps.", Uranotaenia = "Ur.", Orthopodomyia = "Or.", Wyeomyia = "Wy.", Mansonia = "Ma.",
+  Toxorhynchites = "Tx.", Deinocerites = "De.", Haemagogus = "Hg.", Ochlerotatus = "Oc.")
+abbr_species <- function(x) {
+  x <- as.character(x); g <- sub(" .*", "", x); rest <- sub("^\\S+\\s*", "", x)
+  ab <- unname(GENUS_ABBR[g]); ab[is.na(ab)] <- paste0(substr(g[is.na(ab)], 1, 1), ".")
+  out <- ifelse(nzchar(rest) & rest != x, paste(ab, rest), x)
+  if (anyDuplicated(out)) x else out
+}
 
 # The UI uses only locally available system fonts. No font or CDN request is
 # required at app startup or in the browser.
@@ -145,7 +211,9 @@ asset_url <- function(path) { f <- file.path("www", path)
   v <- if (file.exists(f)) as.integer(as.numeric(file.mtime(f))) else 0L; sprintf("%s?v=%s", path, v) }
 spin <- function(x, img = NULL) shinycssloaders::withSpinner(x, color = DDL$violet, type = 6)
 info_pop <- function(title, ..., placement = "auto")
-  bslib::popover(tags$span(class = "info-dot", bsicons::bs_icon("info-circle")), ..., title = title, placement = placement)
+  bslib::popover(tags$span(class = "info-dot", `aria-label` = paste("About", title), bsicons::bs_icon("info-circle")), ..., title = title, placement = placement)
+# A string as a JavaScript literal (quoted and escaped), for inline handlers.
+js_str <- function(x) as.character(jsonlite::toJSON(as.character(x)[1], auto_unbox = TRUE))
 insight_banner <- function(icon, ..., tone = "navy")
   div(class = paste("chart-insight", paste0("ci-", tone)), bsicons::bs_icon(icon), div(class = "ci-text", ...))
 glow_badge <- function(label, color = "#7c52e0", glow = color)
@@ -153,6 +221,28 @@ glow_badge <- function(label, color = "#7c52e0", glow = color)
 card_head <- function(icon, title, ...)
   bslib::card_header(class = "with-info", bsicons::bs_icon(icon), tags$span(class = "ch-title", " ", title), ...)
 fmt_int <- function(x) format(round(as.numeric(x)), big.mark = ",", trim = TRUE)
+# A percentage for display with one decimal. A share that is not exactly 100%
+# or 0% never prints as one ("100% female" with eight males in the catch).
+# The same rule as a number, for a headline: whole percent, except a share
+# strictly between 99.5 and 100 (or 0 and 0.5) keeps one decimal, cut toward
+# the middle, so it can never print 100 or 0.
+share_num <- function(p) {
+  p <- as.numeric(p)
+  ifelse(is.na(p), NA_real_, ifelse(p > 99.5 & p < 100, floor(p * 10) / 10,
+    ifelse(p > 0 & p < 0.5, ceiling(p * 10) / 10, round(p))))
+}
+# Activity index for display: two decimals under 100, a whole number with
+# thousands separators from 100 up (8,074 rather than 8073.93).
+fmt_index <- function(x) { x <- as.numeric(x)
+  ifelse(is.na(x), "n/a", ifelse(abs(round(x, 2)) >= 100, format(round(x), big.mark = ",", trim = TRUE), formatC(x, format = "f", digits = 2))) }
+share_lab <- function(p) {
+  p <- as.numeric(p); out <- sprintf("%.1f%%", p)
+  out[!is.na(p) & p > 99.9 & p < 100] <- ">99.9%"
+  out[!is.na(p) & p > 0 & p < 0.1] <- "<0.1%"
+  out[!is.na(p) & p == 100] <- "100%"; out[!is.na(p) & p == 0] <- "0%"
+  out[is.na(p)] <- "n/a"
+  out
+}
 
 # temperature display — Fahrenheit (default, US audience) or Celsius. Stored data
 # is always °C; these convert for display only. (Spearman/rank stats are unit-free.)
@@ -161,7 +251,7 @@ temp_unit_lab <- function(unit = "F") if (identical(unit, "C")) "°C" else "°F"
 temp_disp <- function(c, unit = "F") {
   c <- suppressWarnings(as.numeric(c))
   s <- if (identical(unit, "C")) sprintf("%.1f°C", c) else sprintf("%.0f°F", c * 9 / 5 + 32)
-  s[is.na(c)] <- "—"; s
+  s[is.na(c)] <- "n/a"; s
 }
 
 # ---- biome classification (cross-site gradient color / legend) --------------
@@ -222,8 +312,8 @@ GRADIENT <- local({
 
 # ---------------------------------------------------------------------------
 # The app mascot — "Skeeter," a flat (no-gradient, no-id so it's safely
-# reusable) cheerful round mosquito in the nightstorm accent. Used as the
-# loading spinner, the splash guide, and the celebration hop. Wing paddles are
+# reusable) cheerful round mosquito in the nightstorm accent, used as the
+# loading spinner. Wing paddles are
 # classed mascot-ear-l/r so the CSS can flap them; eyes blink via mascot-eyes.
 # ---------------------------------------------------------------------------
 MASCOT_CRITTER <- htmltools::HTML(paste0(
