@@ -3,12 +3,19 @@
 .RData
 .Ruserdata
 .neon_token
-../mosquito-data-fetch/
 *.Rproj.bak
 .vs/
 .vscode/
 
-# review-agent scratch
+# OS and R session leftovers
+.DS_Store
+Rplots.pdf
+
+# Connect Cloud deploys from git; a local rsconnect/ folder is never committed
+rsconnect/
+
+# local and review-agent scratch
+scratch/
 _*.R
 _adv_check*.R
 _verify_*.R
