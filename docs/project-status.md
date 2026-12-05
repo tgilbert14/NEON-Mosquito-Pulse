@@ -1,47 +1,65 @@
 # Project status
 
-Last updated 2026-10-22.
+Last updated 2026-12-04.
 
 ## Current state
 
 - The app is live on Posit Connect Cloud, published from `master`:
   <https://019ef0b1-0099-c999-1edc-4d47826044cc.share.connect.posit.cloud/>.
   The cover is on GitHub Pages: <https://tgilbert14.github.io/NEON-Mosquito-Pulse/>.
+  On 2026-12-04 Connect served the `master` revision with every tab loading
+  and no console errors.
 - Data: NEON DP1.10043.001, RELEASE-2026 (DOI 10.48443/rmw1-me46, CC BY 4.0),
   47 field sites, data through 2024-12. The pinned release is named once, in
-  `R/mos_release.R`.
+  `R/mos_release.R`. RELEASE-2026 is still NEON's newest release for this
+  product (checked 2026-12-04).
 - The bundles were rebuilt after the `samplingImpractical = OK` fix, which counts
-  those periods as sampled (PR #14).
-- Refresh: `.github/workflows/refresh-data.yml` runs on the first Saturday of the
-  month. It validates the candidate, pushes `automation/mosquito-release-2026`,
-  and stops. When the candidate changes data, a `notify` job opens or updates
-  one `data-refresh` issue with a rows and data-through summary; a change to
-  checksums alone opens none. A person opens and merges the PR. The same workflow warns, and opens a `neon-release` issue,
-  when NEON lists a release newer than the pinned one, and lists NEON issue-log
-  entries dated after the pinned release.
+  those periods as sampled (PR #14); the last bundle change on `master` is
+  2026-10-22.
+- Refresh: `.github/workflows/refresh-data.yml` runs every Saturday and builds
+  only in the first week of the month (America/Phoenix). It validates the
+  candidate, pushes `automation/mosquito-release-2026`, and stops. When the
+  candidate changes data, a `notify` job opens or updates one `data-refresh`
+  issue with a rows and data-through summary; a change to checksums or
+  provenance alone opens none. A person opens and merges the PR. The same
+  workflow warns, and opens a `neon-release` issue, when NEON lists a release
+  newer than the pinned one, and lists NEON issue-log entries dated after the
+  pinned release.
+- Calendar gate: October 2026 had no executed build because the old gate read
+  the late wall-clock start of the Sunday cron; PR #13 moved the cron to
+  Saturday 13:17 UTC and judged the scheduled Saturday instead. The 2026-11-07
+  run built, validated and published; the later November Saturdays skipped by
+  design. The next build is due 2026-12-05.
+- Waiting review branch: `automation/mosquito-release-2026` (2026-11-07, one
+  commit ahead of `master`, none behind) changes only `data/source-receipt.csv`
+  (a `data_through` column per site) and that file's manifest checksum. No
+  bundle bytes change. It needs a person to open the PR and merge it.
 - Post-deploy: `scripts/post_deploy_smoke.sh` requires the Pages poster marker
   and a Connect page whose `neon-app-revision` meta matches the md5 of the
   merged `manifest.json`.
 
 ## Open items
 
-- Set the Connect content variable `CARTO_BASEMAP_KEY` if it is not set, then
-  confirm the national map loads tiles from `basemaps.cartocdn.com`
-  (`DEPLOY.md` step 7).
+- Set the Connect content variable `CARTO_BASEMAP_KEY`. On 2026-12-04 the live
+  national map still drew Esri tiles, so the key is not set (`DEPLOY.md`
+  step 7).
 - RELEASE-2027: when NEON publishes it, the release watch opens an issue. Moving
   to it is a reviewed change to `R/mos_release.R` plus a full rebuild through
   the review branch.
 
-## This round (2026-10)
+## This round (2026-12, branch `polish/2026-12-cleanup`)
 
-- Closed the 2026-10-18 suite audit findings for this app (status file:
-  `neon-audit-2026-10-18/reports/status/mosquito.md` outside the repo).
-- Bundle schema `mosquito-pulse-opportunity-v2`: rate denominators use
-  resolved effort; intervals whose catch is pending, held or unknown are
-  counted and shown, never read as zero.
-- New on screen: catch per 24 trap-hours by year, a peak week that names the
-  years behind it, a site data-quality card, the report PDF, the suite
-  registry and codebook in About, `?site=` links, a working species card PNG.
+- Fixed a Leaflet console error (`_leaflet_pos`) when a site map re-rendered
+  during a tab switch; it showed on phones and in WebKit.
+- One number format across the app: whole numbers with separators from 100
+  up, two decimals below, shares that never round to a false 0% or 100%
+  (SRER's female share now reads 99.9%, not 100%).
+- Chart labels, legends and the 2018 and 2024 method-change marks on the
+  yearly chart; a phone layout for the hero, the most-active chart (genus
+  abbreviations) and the data-quality table; plain copy without em dashes.
+- Removed dead code (the old live-fetch and demo paths, unused site helpers
+  and about 5.7 KB of unused CSS).
+- README rewritten with a walkthrough and screenshots in `assets/`.
 
 ## Deliberately deferred
 

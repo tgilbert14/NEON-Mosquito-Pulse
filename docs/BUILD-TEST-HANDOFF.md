@@ -383,3 +383,82 @@ not deploy. Its `Verify Mosquito production` workflow runs on the merge (and can
 be manually dispatched) and must observe Pages marker
 `mosquito-pulse-poster-v1` plus Connect marker `mosquito-pulse-v1` with no host
 error before responsive/browser acceptance.
+
+## 2026-12-04 · [Claude] polish and cleanup (America/Phoenix)
+
+### Scope
+
+Prove the app works on desktop and phone, fix what was broken, simplify, and
+polish copy, number formats and the phone layout; rewrite the README with a
+walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
+`2880c0c`. No statistic, estimator, QC rule, schema, bundle or workflow changed.
+
+### Commits
+
+- `b3d6ff9` Leaflet console error: R leaflet rebuilds the map on every
+  re-render and Leaflet 1.3.1's `remove()` left the 200 ms resize timer
+  running, so a tab switch threw `_leaflet_pos` (seen on a 375 px phone and in
+  WebKit). `leaflet_safe_remove()` in `global.R` clears the timer first.
+- `0b9fc60` chart labels and legends: an HTML genus and sex key replaces a
+  scrolling legend that hid the top genus, readable sex-split shares, and a
+  note naming the yearly chart's 2018 (one night per bout) and 2024 (CO₂
+  canisters) lines. PUUM's canister line moves from 2024 to mid-2022, as the
+  science contract and the Pulse text say.
+- `5f94c4b` phone layout: an icon-only help button, the hero links on one
+  line, and under 520 px genus abbreviations on the most-active chart and
+  short Swarm Board labels.
+- `caab0aa` Overview: a species named once when it is both most active and
+  most widespread, two repeated bullets dropped, shortcut cards on phones
+  only, the data-quality table stacked on phones.
+- `446e273` number formats (`fmt_index`, `share_lab`, `share_num` in
+  `global.R`) and plain copy without em dashes. SRER's female share was shown
+  as 100% while 8 of the sexed mosquitoes were male; it now reads 99.9%.
+- `5113f02` dead code: `LIVE_FETCH`, `.NEON_PKG`, `DEMO_PATH`, `DEMO_META`,
+  `load_demo()`, three unused helpers in `R/site_metadata.R`, unused `rv`
+  state and about 5.7 KB of unused CSS. Each had no caller in a `git grep`;
+  a full browser walk afterwards was clean.
+- `5e37d72` Esri credits without the em dash, aligned climate controls,
+  number-only right alignment in the search tables.
+- `836032b`, `9bee32a` README, `assets/` screenshots, `.gitignore`.
+
+### Evidence (local, R 4.5.2 on macOS, port 7419, 2026-12-04)
+
+- Playwright Chromium walk at 1440x900 and 375x812: SRER from the map popup,
+  every tab, a Swarm Board pin opening the species profile, the QC inspector
+  by keyboard, all 13 downloads non-empty (PDF and PNG headers checked), the
+  climate controls, dark mode, help, PUUM by name, `?site=UNDE` and
+  `?site=ABBY`: 0 console errors, 0 problems, no horizontal overflow, no
+  zero-width widget. ABBY, BARR, UNDE and JORN cold-loaded on both sizes: clean.
+- WebKit at 375x812: the same walk passes. Its one console entry, a
+  `ResizeObserver loop completed` notice, also appears on `master`, where WebKit
+  additionally throws the `_leaflet_pos` error this branch fixes.
+- Gates: source parse, `node --check` on both scripts, the message-handler
+  and cover checks, `bash -n` on the smoke script, `git diff --check`,
+  `scripts/test_helpers.R`, `scripts/test_server_runtime.R` and the offline
+  source step: all pass. `scripts/verify_bundle.R` passes every bundle check
+  (47 files, 99,456 valid opportunities, 46,341 supported zeros, 183,419 catch
+  rows, 3,343 held rows) and fails only on the manifest checksums of the five
+  app files this branch edits, as expected before promotion.
+
+### Manifest
+
+Local R differs from the pinned runtime, so `manifest.json` is not written
+here. Promote the `mosquito-manifest-<head>` artifact that `ci.yml` uploads
+after its tests pass (never an `-UNVALIDATED-` one), check that only the
+checksums of the edited files change, commit it, and require green CI on that
+head.
+
+### Refresh loop
+
+The 2026-11-07 run built, validated and published; the November Saturdays
+after it skipped by the calendar, as designed. The candidate on
+`automation/mosquito-release-2026` adds a `data_through` column to
+`data/source-receipt.csv` and that file's manifest checksum; no bundle bytes
+change. Verdict: merge it (a person opens the PR). Its manifest line and this
+branch's lines do not overlap.
+
+### Next action
+
+The lead reviews the draft PR, merges the review-branch candidate and this
+branch in either order, and watches `post-deploy.yml` confirm Connect serves
+the merged revision.
