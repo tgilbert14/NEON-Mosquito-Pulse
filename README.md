@@ -121,6 +121,10 @@ abbreviations (*Ps. columbiae*) so the bars keep their room.
 
 ## How the numbers work
 
+### This site's climate driver
+
+The Pulse tab opens with three lines: the site's climate setting (set by rule from 30-year normals), the driver stated for that setting in `data/driver_priors.csv` before any test, and what this site's yearly night activity (mosquitoes per 24 trap-hours over field-season nights, thin years left out) shows against it. At Santa Rita: "Monsoon desert: 52% of the year's rain falls in July to September. Expected main driver: July to September rain. Night activity was higher in years with a wetter July to September, r = +0.83 over 8 years, 2016 to 2024. Suggestive, not settled." Weather is Daymet v4 R1, 1991 to 2025. Under 6 years no correlation is shown. "Why this driver, and the years behind it" opens the reason, a scatter with each year labelled, every driver tried with its corrected p, and the years left out.
+
 | Measure | Definition | Read it as |
 | --- | --- | --- |
 | Activity index (per 24 trap-hours) | Whole-trap-scaled mosquitoes per 24 trap-hours: each eligible identification counts `individualCount × (1 / proportionIdentified)`, summed and divided by sampled effort in 24-hour units over intervals whose catch is known. Genus and family identifications count toward a site's total. | A within-site index of host-seeking activity, not a population. Weather, lure response and trap encounter all affect it. |
