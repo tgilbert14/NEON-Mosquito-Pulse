@@ -21,7 +21,16 @@
 # when the year's sampled weeks or that effort are under half the site's median
 # year; value stays filled and note says why. A year in which 20% or more of
 # the known-positive intervals still await identification says so in note.
-# Run: Rscript --vanilla scripts/build_annual_signals.R
+# value is NA only where the signal is undefined: richness in a year with fewer
+# than t intervals (thin, note says so) and Culex share in a year with no catch.
+#
+# The file meets the suite feed contract neon-annual-signals-v1: a plain data
+# frame with the columns above in that order, attributes contract, product,
+# release, data_through, thin_rule and signals, and nothing that changes from
+# run to run, so the same bundles always give an identical() object.
+# Run: Rscript --vanilla scripts/build_annual_signals.R [output.rds]
+# (default data/annual_signals.rds; ci/test.sh rebuilds into a temporary file
+# and requires it to be identical to the committed one)
 # ===========================================================================
 suppressWarnings(suppressMessages({ library(dplyr); library(tibble) }))
 source("R/mos_release.R")
@@ -29,22 +38,25 @@ source("R/mos_bundle_contract.R")
 source("R/mos_helpers.R")
 
 RICHNESS_FLOOR <- 100L
+out_path <- commandArgs(trailingOnly = TRUE)[1]
+if (is.na(out_path) || !nzchar(out_path)) out_path <- "data/annual_signals.rds"
 files <- sort(list.files("data/sites", pattern = "[.]rds$", full.names = TRUE))
 if (!length(files)) stop("No site bundles in data/sites; run scripts/bundle_mos_data.R first.", call. = FALSE)
 
 thin_note <- function(weeks, med_w, eff, med_e, what) {
   tw <- weeks < YEAR_THIN_SHARE * med_w; te <- eff < YEAR_THIN_SHARE * med_e
-  ifelse(tw & te, sprintf("thin: %d sampled weeks and %s units of %s, against a site median of %s weeks and %s units",
-                          weeks, fmt_num1(eff), what, fmt_num1(med_w), fmt_num1(med_e)),
-  ifelse(tw, sprintf("thin: %d sampled weeks, against a site median of %s", weeks, fmt_num1(med_w)),
+  ifelse(tw & te, sprintf("thin: %s sampled and %s units of %s, against a site median of %s weeks and %s units",
+                          weeks_txt(weeks), fmt_num1(eff), what, fmt_num1(med_w), fmt_num1(med_e)),
+  ifelse(tw, sprintf("thin: %s sampled, against a site median of %s", weeks_txt(weeks), fmt_num1(med_w)),
   ifelse(te, sprintf("thin: %s units of %s, against a site median of %s", fmt_num1(eff), what, fmt_num1(med_e)), "")))
 }
 join_notes <- function(...) { x <- cbind(...); apply(x, 1, function(r) paste(r[nzchar(r)], collapse = "; ")) }
 
-rows <- list()
+rows <- list(); through <- character(0)
 for (f in files) {
   site <- sub("[.]rds$", "", basename(f))
   b <- mos_bundle_effort_fields(readRDS(f))
+  through <- c(through, as.character(b$meta$data_through %||% NA_character_))
   yt <- mos_year_index(b$obs, b$effort_week, b$effort)
   if (is.null(yt) || !nrow(yt)) next
   med_w <- stats::median(yt$weeks)
@@ -93,17 +105,33 @@ for (f in files) {
   rows[[site]] <- rbind(night, pooled, rich_row, culex_row)
 }
 
-out <- dplyr::bind_rows(rows)
-out$year <- as.integer(out$year)
-out$signal <- as.character(out$signal)
+out <- as.data.frame(dplyr::bind_rows(rows), stringsAsFactors = FALSE)
+out <- data.frame(site = as.character(out$site), year = as.integer(out$year), signal = as.character(out$signal),
+                  value = as.numeric(out$value), unit = as.character(out$unit), effort = as.numeric(out$effort),
+                  effort_unit = as.character(out$effort_unit), thin = as.logical(out$thin), note = as.character(out$note),
+                  stringsAsFactors = FALSE)
+out$note[is.na(out$note)] <- ""
 out <- out[order(out$site, out$signal, out$year, method = "radix"), , drop = FALSE]
 rownames(out) <- NULL
+attr(out, "contract") <- "neon-annual-signals-v1"
+attr(out, "product") <- MOS_RELEASE$product
 attr(out, "release") <- MOS_RELEASE$release
-attr(out, "method") <- paste(
-  "Built by scripts/build_annual_signals.R from the committed RELEASE bundles with the app's own functions.",
-  "Night activity uses field-season night intervals (season_phase field, nightOrDay night); off season is a",
-  "night-only bout at 3 or fewer plots at a core site. thin: weeks or the row's effort under half the site's median year.")
-saveRDS(out, "data/annual_signals.rds", compress = "xz", version = 3)
-cat(sprintf("Wrote data/annual_signals.rds: %d rows, %d sites, %d site-years, %d thin night rows, %d NA richness rows\n",
+attr(out, "data_through") <- max(through, na.rm = TRUE)
+attr(out, "thin_rule") <- paste(
+  "A row is thin when the year's sampled weeks or the row's effort (night effort for night activity) fall under half",
+  "the site's median year, or, for richness, when the year has fewer resolved intervals than the rarefaction level.")
+attr(out, "signals") <- c(
+  mosq_activity_night = paste(
+    "Mosquitoes per 24 trap-hours over field-season night intervals with a resolved catch (24 x night catch / night",
+    "trap-hours), comparable across the 2018 change from two nights to one night and a day per bout."),
+  mosq_activity_pooled = paste(
+    "Mosquitoes per 24 trap-hours over every interval with a resolved catch, day and night, field and off season,",
+    "the app's headline unit, which drifts at 2018 because daytime rose from about 23% to 34% of trap-hours."),
+  mosq_richness_rare = paste(
+    "Species richness from incidence over the year's resolved trap intervals, rarefied to the site's fixed t, the",
+    "larger of 100 and its fewest intervals in a year, and NA in a year with fewer than t intervals."),
+  mosq_culex_share = "Culex share of the year's whole-trap catch in percent, NA in a year with no catch.")
+saveRDS(out, out_path, compress = "xz", version = 3)
+cat(sprintf("Wrote %s: %d rows, %d sites, %d site-years, %d thin night rows, %d NA richness rows\n", out_path,
             nrow(out), dplyr::n_distinct(out$site), nrow(unique(out[, c("site", "year")])),
             sum(out$thin[out$signal == "mosq_activity_night"]), sum(is.na(out$value[out$signal == "mosq_richness_rare"]))))

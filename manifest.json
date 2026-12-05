@@ -3109,7 +3109,7 @@
       "checksum": "e47b1a8af866d9c2a6c3b3f9fb89f226"
     },
     "data/annual_signals.rds": {
-      "checksum": "13a77d1d4992546541b4fb029f1dec9a"
+      "checksum": "9a98d37d78a21c2354b88b286734f190"
     },
     "data/cross_site.rds": {
       "checksum": "7a9a1dc652100281592567dfebfa8bc2"
@@ -3415,7 +3415,7 @@
       "checksum": "0107bfecc6837e8389e410e3e4e725d1"
     },
     "R/mos_helpers.R": {
-      "checksum": "9e70598d8b3b524c3da93efe2e13793a"
+      "checksum": "faa1f14a7f4b78949214946d40277988"
     },
     "R/mos_release.R": {
       "checksum": "fb62f55649bf42c51cc9b895e5d5d8d3"
@@ -3430,7 +3430,7 @@
       "checksum": "754f0de3f62dedf7d9c9da17aa552213"
     },
     "server.R": {
-      "checksum": "e5dbc3ce7a9ead9b796079739448c1a8"
+      "checksum": "23e608da6a5b27a14ea4b3c940600221"
     },
     "ui.R": {
       "checksum": "7fe789c0dac0a5006f6f0a9c301090c5"
@@ -3442,7 +3442,7 @@
       "checksum": "889cc3ed11da7f189989cc8fc9ff1c99"
     },
     "www/mosquito.css": {
-      "checksum": "e9f8a861580f2be68c1721662da19577"
+      "checksum": "92d7e52675ce88a6faf60d37a8570a75"
     },
     "www/pincards.js": {
       "checksum": "53c80ca7bbd7b99e4259206470b55693"
