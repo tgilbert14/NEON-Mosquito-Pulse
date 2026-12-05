@@ -92,6 +92,23 @@ Last updated 2026-12-04.
 - MIT license added for the code (the owner's choice); NEON data keeps NEON's
   terms.
 
+## This round (2026-12, branch `effort/2026-12`)
+
+- The yearly chart's bars use the field-season night index (24 × night catch ÷
+  night trap-hours), with the pooled index as diamonds and the unit on the axis;
+  thin years are grey with the reason, and a year with many pending positives
+  carries a note.
+- Marks for 2015, COVID-19, 2018 and the CO₂ canisters, all from one table,
+  `SAMPLING_NOTES` in `R/sampling_notes.R`, each row with its NEON source.
+- Ubiquity is a share of night intervals (Swarm Board, search, cross-site).
+- Species search ranks by the activity index with effort beside it; the total
+  is in the CSV.
+- Each effort-sensitive view has one caption line ending in "How this site was
+  sampled", a per-year effort table with the site's dated notes.
+- `data/annual_signals.rds`, the Atlas feed (contract `neon-annual-signals-v1`).
+- Bundle schema v3 (season phase, night and day effort, pending positives,
+  trapType) from the next refresh; the app reads v2 and v3.
+
 ## Deliberately deferred
 
 - Switching releases automatically. The workflow only reports a newer release.
@@ -99,7 +116,10 @@ Last updated 2026-12-04.
 - Two-week bins for the Pulse. NEON bouts are biweekly, so each week of the
   year is trapped in about half the years; the headline names that support
   instead. Changing the bin is a methods call for fauna.
-- Separate night-only and day-only indices (new scope for fauna and the lead).
+- Fan and CO₂ status as effort (audit D10) and the climate context (the
+  monsoon band, `build_climate.R`): not in the effort round.
+- Reading each site's canister switch from `trapType` once v3 bundles exist;
+  the yearly chart still marks the network date (2024; PUUM July 2022).
 - Checking record SRER_041.20200116.0803 against `mos_sorting` (needs a NEON
   token and fauna's verdict); after the rebuild it is 10% of the SRER catch,
   under the 25% note threshold.

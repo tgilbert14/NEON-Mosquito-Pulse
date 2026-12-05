@@ -23,7 +23,9 @@ The stable key is:
 
 An opportunity is **sampled** (`valid_effort`) when sampling occurred, `trapHours > 0`, and plot/date identity is usable. Its continuous contribution is `trapHours / 24`.
 
-A sampled opportunity enters the **rate denominators** (activity index, pulse, ubiquity, incidence, Chao2, accumulation, map grids) only when its catch is resolved: `positive_catch` or `zero_catch` (`denominator_ok`). Sampled intervals whose catch is pending, held or unknown are counted (`meta$n_unavailable_outcome`, `meta$unavailable_effort_days`, `effort_week$unavailable_days`), shown in the app's effort tile and site data-quality card, and left out of every rate, because counting their hours with nothing in the numerator would read as a zero catch. The effort tile reports all sampled effort (`meta$valid_effort_days`). A pending interval with `targetTaxaPresent = Y` is a known positive treated as missing at random, a small residual low bias that is still smaller than imputing zero. Bundle schema `mosquito-pulse-opportunity-v2`.
+A sampled opportunity enters the **rate denominators** (activity index, pulse, ubiquity, incidence, Chao2, accumulation, map grids) only when its catch is resolved: `positive_catch` or `zero_catch` (`denominator_ok`). Sampled intervals whose catch is pending, held or unknown are counted (`meta$n_unavailable_outcome`, `meta$unavailable_effort_days`, `effort_week$unavailable_days`), shown in the app's effort tile and site data-quality card, and left out of every rate, because counting their hours with nothing in the numerator would read as a zero catch. The effort tile reports all sampled effort (`meta$valid_effort_days`). A pending interval with `targetTaxaPresent = Y` is a known positive treated as missing at random, a small residual low bias that is still smaller than imputing zero; `effort_week$pending_positive` counts them and a year where they reach 20% of positive plus pending intervals says so (see Effort across years).
+
+Bundle schema `mosquito-pulse-opportunity-v3` from the next refresh: the effort table gains `season_phase` and `trapType`, and `effort_week` gains `night_hours`, `night_catch`, `day_hours`, `day_catch` (field-season resolved intervals), `off_hours`, `off_catch` (off-season resolved intervals) and `pending_positive`. The committed RELEASE-2026 bundles are v2; `mos_bundle_effort_fields()` derives the same fields from a v2 bundle with the producer's own functions, so the app, the derived indexes and the validator read one rule whichever schema is loaded.
 
 "Sampling occurred" is read from `samplingImpractical` through an explicit code map taken from the NEON User Guide (vH, Table 1): `OK` and a missing value (rows that predate the field) mean the interval was sampled; `Location snow covered`, `Location flooded`, `Temperature low`, `Logistical`, `Management`, `Extreme weather` and `Other` mean it was not. Any other value stops the bundle build. The validator (`scripts/verify_bundle.R`) re-checks the vocabulary with its own copy of the list, fails any site where an `OK` or missing-code interval is classed not sampled, and fails any site whose last valid interval trails NEON's last available month for the release (recorded in the source receipt from the products endpoint) by more than six months.
 
@@ -33,7 +35,33 @@ Protocol eras remain explicit:
 - 2018 to present: one nighttime interval plus the following daytime interval, approximately 24 hours total per plot/bout.
 - From 2024 the network baits traps with CO₂ canisters instead of dry ice (NEON changeLog 2023-11-08); PUUM switched in mid-2022.
 
-Multi-year views pool these designs; the app notes the pooling on the Pulse and marks 2018 and 2024 on the yearly chart.
+Multi-year site views (the hero, site cards, Pulse, Swarm Board activity, map grids) pool these designs and say so in a one-line caption under each, which ends with the link **How this site was sampled**. The yearly chart does not pool them (below).
+
+## Effort across years
+
+From 2018 daytime rose from about 23% to 34% of trap-hours, and a daytime interval catches about a quarter as many mosquitoes per hour as a night interval (median day-to-night rate ratio 0.26). A pooled per-24-trap-hour index therefore drops at 2018 for design reasons alone. Measured on the RELEASE-2026 bundles.
+
+- **Season phase.** NEON keeps trapping outside the field season at 20 core sites (protocol NEON.DOC.014049vN, Appendix E, Tables 8 and 9): weekly, one night at 3 plots. The release carries no season field, so `season_phase` is `off` when a core site's event sets night traps only, at 3 or fewer plots counted over all of the event's rows; `field` otherwise. It is a proxy: a small field bout with 3 or fewer night traps also reads as off season.
+- **Yearly chart.** Bars are the field-season night index, `24 × Σ night catch / Σ night trap-hours` over resolved field-season night intervals, comparable across the 2018 change. Diamonds are the pooled index (all resolved intervals, the hero's unit). The axis reads "per 24 trap-hours".
+- **Thin years.** A year is thin when its sampled weeks or its resolved effort fall under half the site's median year. Its bar is grey with the reason on hover; its value is kept.
+- **Pending positives.** A year where `pending_positive / (positive + pending_positive)` is 0.20 or more carries the note "n positive samples from this year are still awaiting identification; this year's index is likely low", as a star over the bar and in the hover. In 2021 to 2024, 17 of 188 site-years qualify; over the whole release, 34 of 420.
+- **Dated marks.** `SAMPLING_NOTES` in `R/sampling_notes.R` is the one table of dated notes (`site`, `start`, `end`, `kind`, `label`, `text`, `source_label`, `source_url`), each row documented by NEON: the 2015 suspension at 13 sites (issue log, May 2020), COVID-19 (issue log, January 2021), the 2018 design (User Guide rev. H, section 3.3), CO₂ canisters (issue log, June 2022 for PUUM and November 2023 for the network), the TOOL quarantine and the YELL flood (issue log, September 2022), core-site off-season trapping and PUUM's monthly bouts (protocol rev. N). Design and method changes draw a dashed line; a gap draws a light band only over a thin or missing year inside its window, never a line across the gap.
+- **Ubiquity** is the share of resolved night intervals (field and off season) with the species, on the Swarm Board, the species tiles, the species search and the cross-site `mean_ubiquity`, so it does not fall at 2018 when half of all intervals became daytime.
+- **Species search** ranks sites by the species' activity index and shows the effort beside it. The estimated total, which grows with years trapped, is in the search CSV next to the effort.
+- **How this site was sampled** shows, per year, weeks trapped, resolved effort in 24 trap-hours, the daytime share and a note (thin reason, pending positives, off-season share of 10% or more), then the site's dated notes with their NEON source.
+
+## Atlas feed
+
+`scripts/build_annual_signals.R` writes `data/annual_signals.rds` with the app's own functions, to the suite feed contract `neon-annual-signals-v1`: columns `site, year, signal, value, unit, effort, effort_unit, thin, note`, one row per site, year and signal for every year with resolved effort, effort in 24 trap-hours, and the attributes `contract`, `product`, `release`, `data_through`, `thin_rule` and `signals`.
+
+| Signal | Value |
+| --- | --- |
+| `mosq_activity_night` | field-season night index; effort is night effort, and its thin rule uses it |
+| `mosq_activity_pooled` | pooled index, the app's headline unit |
+| `mosq_richness_rare` | incidence richness rarefied to the site's fixed `t = max(100, fewest intervals in a year)`; NA in a year with fewer than `t` intervals |
+| `mosq_culex_share` | Culex share of the whole-trap catch, % |
+
+`thin` follows the yearly chart's rule and is TRUE for richness below `t`; `value` stays filled on thin rows and is NA only where a signal is undefined (no field-season night effort, no catch, too few intervals to rarefy), with the reason in `note`. `ci/test.sh` rebuilds the feed from the committed bundles and fails unless the committed file is identical; `scripts/test_annual_signals.R` checks the contract.
 
 ## Outcome and zero contract
 
@@ -65,7 +93,8 @@ Eligibility requires one unambiguous sorting record per `subsampleID` and `0 < p
 
 - Describe whole-trap-scaled catch per 24 trap-hours within a site.
 - Show phenology across weeks with resolved-effort denominators and real zeros; a week whose sampled intervals are all pending is a gap.
-- Compare species incidence/ubiquity against all sampled intervals with a resolved catch.
+- Compare species incidence against sampled intervals with a resolved catch, and ubiquity against resolved night intervals.
+- Compare a site's activity across years with the field-season night index, thin years and pending notes in view.
 - Describe day/night support, protocol era, sample condition, apparatus flags, and held records.
 - Explore cross-site climate associations as descriptive, confounded space-for-time patterns.
 
@@ -77,6 +106,7 @@ Eligibility requires one unambiguous sorting record per `subsampleID` and `0 < p
 - Treat coarser identifications as species richness.
 - Claim rainfall or temperature caused an observed activity change.
 - Rank sites as intrinsically “more mosquito-filled” without acknowledging lure response, effort, detection, habitat, and protocol context.
+- Read a change in the pooled index across 2018 as a change in mosquito activity, or rank sites by a raw total that grows with years trapped.
 
 ### HELD
 
@@ -103,3 +133,5 @@ and apparatus details never derive from the artwork.
 - [TOS Mosquito Sampling Protocol, revision N](https://data.neonscience.org/documents/10179/1883155/NEON.DOC.014049vN/7692f2a2-051d-36ef-7419-a6966aa181fd?download=true&version=1.0)
 - [NEON mosquito collection overview](https://www.neonscience.org/data-collection/mosquitoes)
 - [User Guide, revision G](https://data.neonscience.org/documents/10179/2237401/NEON_mosquito_userGuide_vG/b4fb257f-ef66-9fb0-e802-d3c701d09832?download=true&version=1.0)
+- [User Guide, revision H](https://data.neonscience.org/api/v0/documents/NEON_mosquito_userGuide_vH) (section 3.3: the 2018 bout design and the bait change)
+- [Product issue log](https://data.neonscience.org/data-products/DP1.10043.001) (2015 suspension, COVID-19, TOOL, YELL, CO₂ canisters)

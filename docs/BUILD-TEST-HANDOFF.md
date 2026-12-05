@@ -514,3 +514,58 @@ manifest gate, the artifact promotion and the OpenBLAS probe are gone. `live` ru
 `scripts/post_deploy_smoke.sh` unchanged and opens "Production health: Mosquito Pulse live check
 failed" on a failure. `refresh-data.yml`, the data and `manifest.json` are unchanged. Local proof:
 `bash ci/local.sh` passed; the PR's `check` run is the CI proof.
+
+## 2026-12-04 · [Claude] effort across years (America/Phoenix)
+
+### Scope
+
+The approved effort fixes from the effort audit (D1, D2, D5, D6, D7, D8, D9) and the
+Atlas feed (D3, D4). Branch `effort/2026-12` from `master` `93a8835`. No site bundle
+byte changes; `data/cross_site.rds` and `data/search_index.rds` were rebuilt from the
+committed bundles and `data/annual_signals.rds` is new.
+
+### Commits
+
+- `4a71c5b` bundle contract v3: `season_phase`, the night, day and off-season split
+  of `effort_week`, `pending_positive` and `trapType` in the producer;
+  `mos_bundle_effort_fields()` derives the same fields from a v2 bundle.
+- `80720cd` `mos_year_index()` (pooled and field-season night index, thin years,
+  pending note), night ubiquity in `vector_board()`, and `R/sampling_notes.R`.
+- `5295ba5` the yearly chart on the night index with marks, the effort captions, How
+  this site was sampled, the search table without a raw total, and CSV columns.
+- `8897d3d` search and cross-site indexes on night ubiquity.
+- `895401d` `scripts/build_annual_signals.R` and `data/annual_signals.rds`.
+- `5e49ff5` validator oracles and tests.
+- `aefe8ef` the yearly chart labels and the effort table on a phone.
+- `ac593b3` the feed meets `neon-annual-signals-v1`; `ci/test.sh` rebuilds and
+  compares it.
+
+### Evidence
+
+Run on this Mac, R 4.5.2, 2026-12-04, from the committed RELEASE-2026 bundles.
+Reproduced from the audit: daytime 23% to 34% of trap-hours at 2018; OSBS pooled 471
+to 447 and night 564 to 614; CPER 2018 off-season share 20.3%, pooled 9.95, night
+19.38; ABBY 2023 46.3% of positives pending; 17 of 188 site-years in 2021 to 2024 at
+20% or more pending; the 2015 site list. Small differences: post-2018
+pooled-to-night median 0.750 (audit 0.758), median day/night rate ratio 0.26 (0.27),
+KONZ 2018 field-season index 7.53 under the implemented season rule (7.67 under the
+audit's proxy). The implemented `season_phase` matches a scratch classification on all
+99,456 valid intervals, and the new `effort_week` reproduces the old columns at all 47
+sites.
+
+`bash ci/local.sh` passes: helpers, `verify_bundle.R`, the feed contract with an
+identical rebuild, the server render, boot and the manifest. Browser check at 1440 and
+390 px for SRER, HARV, CPER (and ABBY's pending star): no sideways page scroll, no
+zero-width widget, no overlapping or clipped chart label, no console error.
+
+### At the next refresh
+
+The producer writes schema `mosquito-pulse-opportunity-v3` bundles (`season_phase`,
+`trapType`, the `effort_week` split, `pending_positive`). The validator accepts v2 or
+v3, checks a v3 bundle's season and split against its own oracle, rebuilds
+`annual_signals.rds` and checks it against the contract.
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green. After the merge, the
+next full refresh publishes v3 bundles to `automation/mosquito-release-2026` for review.
