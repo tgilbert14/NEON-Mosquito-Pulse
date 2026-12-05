@@ -49,8 +49,8 @@ and the [cover page](https://tgilbert14.github.io/NEON-Mosquito-Pulse/). It is o
    comparable across years, and a diamond for all intervals pooled. Dashed lines mark 2018,
    when NEON cut each trapping bout from two nights to one, and 2024, when the traps switched
    from dry ice to CO₂ canisters. Grey bars are thin years, a light band marks a documented
-   gap such as 2015 or COVID-19, and a star marks a year with many samples still awaiting
-   identification.
+   gap such as 2015 or COVID-19, and a star marks a year with many samples that have no
+   species identification in this release.
 
    ![The species profile for Psorophora columbiae: tiles for activity, ubiquity, female share, 10 traps and 433 records, the sex split, and catch per 24 trap-hours by year with dashed and dotted method-change lines](assets/walkthrough-05-species-profile.png)
 

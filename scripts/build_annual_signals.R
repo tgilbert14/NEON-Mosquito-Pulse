@@ -20,21 +20,21 @@
 # effort is trap-hours / 24 of the intervals behind the value. thin is TRUE
 # when the year's sampled weeks or that effort are under half the site's median
 # year; value stays filled and note says why. A year in which 20% or more of
-# the known-positive intervals still await identification says so in note.
+# the known-positive samples have no species identification says so in note.
 # value is NA only where the signal is undefined: richness in a year with fewer
 # than t intervals (thin, note says so) and Culex share in a year with no catch.
 #
 # The file meets the suite feed contract neon-annual-signals-v1: a plain data
 # frame with the columns above in that order, attributes contract, product,
 # release, data_through, thin_rule and signals, and nothing that changes from
-# run to run, so the same bundles always give an identical() object. value and
+# run to run, so the same bundles always give the same object. value and
 # effort are rounded to 6 decimals before anything reads them: sums of doubles
 # differ in the last bits between platforms (R accumulates in long double, which
 # is 80-bit on x86_64 Linux and 64-bit on Apple silicon), and the rounding keeps
-# a Linux rebuild identical to a file built on a Mac.
+# a Linux rebuild within 1e-6 of a file built on a Mac.
 # Run: Rscript --vanilla scripts/build_annual_signals.R [output.rds]
 # (default data/annual_signals.rds; ci/test.sh rebuilds into a temporary file
-# and requires it to be identical to the committed one)
+# and compares it with the committed one by content)
 # ===========================================================================
 suppressWarnings(suppressMessages({ library(dplyr); library(tibble) }))
 source("R/mos_release.R")
@@ -47,12 +47,14 @@ if (is.na(out_path) || !nzchar(out_path)) out_path <- "data/annual_signals.rds"
 files <- sort(list.files("data/sites", pattern = "[.]rds$", full.names = TRUE))
 if (!length(files)) stop("No site bundles in data/sites; run scripts/bundle_mos_data.R first.", call. = FALSE)
 
-thin_note <- function(weeks, med_w, eff, med_e, what) {
+thin_note <- function(weeks, med_w, eff, med_e, what, coverage = NA_real_) {
   tw <- weeks < YEAR_THIN_SHARE * med_w; te <- eff < YEAR_THIN_SHARE * med_e
+  tc <- is.finite(coverage) & coverage < YEAR_THIN_SHARE & !tw & !te
+  ifelse(tc, sprintf("thin: trapping covered %.0f%% of this site's usual season", 100 * coverage),
   ifelse(tw & te, sprintf("thin: %s sampled and %s units of %s, against a site median of %s weeks and %s units",
                           weeks_txt(weeks), fmt_num1(eff), what, fmt_num1(med_w), fmt_num1(med_e)),
   ifelse(tw, sprintf("thin: %s sampled, against a site median of %s", weeks_txt(weeks), fmt_num1(med_w)),
-  ifelse(te, sprintf("thin: %s units of %s, against a site median of %s", fmt_num1(eff), what, fmt_num1(med_e)), "")))
+  ifelse(te, sprintf("thin: %s units of %s, against a site median of %s", fmt_num1(eff), what, fmt_num1(med_e)), ""))))
 }
 join_notes <- function(...) { x <- cbind(...); apply(x, 1, function(r) paste(r[nzchar(r)], collapse = "; ")) }
 
@@ -64,12 +66,12 @@ for (f in files) {
   yt <- mos_year_index(b$obs, b$effort_week, b$effort)
   if (is.null(yt) || !nrow(yt)) next
   med_w <- stats::median(yt$weeks)
-  pend <- ifelse(yt$pending_note, sprintf("%d of %d positive intervals still await identification, so the activity is likely low",
+  pend <- ifelse(yt$pending_note, sprintf("%d of %d positive samples have no species identification in this release, so species counts for this year are low",
                                           as.integer(yt$pending_positive), as.integer(yt$positives + yt$pending_positive)), "")
 
   # pooled activity and Culex share: all resolved intervals
   eff <- round(yt$effort_days, 6); med_e <- stats::median(eff)
-  tn_pool <- thin_note(yt$weeks, med_w, eff, med_e, "effort")
+  tn_pool <- thin_note(yt$weeks, med_w, eff, med_e, "effort", yt$coverage)
   pooled <- data.frame(site = site, year = yt$year, signal = "mosq_activity_pooled", value = yt$index,
     unit = "mosquitoes per 24 trap-hours, day and night", effort = eff, effort_unit = "24 trap-hours",
     thin = nzchar(tn_pool), note = join_notes(tn_pool, pend), stringsAsFactors = FALSE)
@@ -77,7 +79,7 @@ for (f in files) {
   # night activity: field-season night intervals; its own effort decides thin
   ne <- round(yt$night_hours / 24, 6); ne[!is.finite(ne)] <- 0
   med_ne <- stats::median(ne[ne > 0])
-  tn_night <- ifelse(ne > 0, thin_note(yt$weeks, med_w, ne, med_ne, "night effort"), "no field-season night trapping")
+  tn_night <- ifelse(ne > 0, thin_note(yt$weeks, med_w, ne, med_ne, "night effort", yt$coverage), "no field-season night trapping")
   night <- data.frame(site = site, year = yt$year, signal = "mosq_activity_night", value = yt$night_index,
     unit = "mosquitoes per 24 trap-hours, field-season night", effort = ne, effort_unit = "24 trap-hours",
     thin = nzchar(tn_night), note = join_notes(tn_night, pend), stringsAsFactors = FALSE)
@@ -89,7 +91,7 @@ for (f in files) {
   }, numeric(1))
   culex_row <- data.frame(site = site, year = yt$year, signal = "mosq_culex_share", value = culex,
     unit = "% of whole-trap catch", effort = eff, effort_unit = "24 trap-hours",
-    thin = nzchar(tn_pool), note = join_notes(tn_pool, ifelse(is.na(culex), "no catch this year", "")), stringsAsFactors = FALSE)
+    thin = nzchar(tn_pool) | is.na(culex), note = join_notes(tn_pool, ifelse(is.na(culex), "no catch this year", "")), stringsAsFactors = FALSE)
 
   # rarefied richness: incidence over the year's resolved intervals
   res <- b$effort[b$effort$denominator_ok %in% TRUE, , drop = FALSE]
@@ -123,7 +125,8 @@ attr(out, "release") <- MOS_RELEASE$release
 attr(out, "data_through") <- max(through, na.rm = TRUE)
 attr(out, "thin_rule") <- paste(
   "A row is thin when the year's sampled weeks or the row's effort (night effort for night activity) fall under half",
-  "the site's median year, or, for richness, when the year has fewer resolved intervals than the rarefaction level.")
+  "the site's median year, when its night trapping covered under half of the site's usual season (4-week periods",
+  "weighted by their usual night catch rate), or when the signal cannot be computed for that year.")
 attr(out, "signals") <- c(
   mosq_activity_night = paste(
     "Mosquitoes per 24 trap-hours over field-season night intervals with a resolved catch (24 x night catch / night",

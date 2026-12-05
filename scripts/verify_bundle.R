@@ -190,9 +190,28 @@ for (file in files) {
         T = sum(i), S = length(unique(sp$scientificName)))
     }))
     half <- function(x) x < 0.5 * stats::median(x)
-    yo$thin_pool <- half(yo$weeks) | half(yo$eff)
+    base_thin <- half(yo$weeks) | half(yo$eff)
+    # Seasonal coverage, recounted here: 4-week periods weighted by their usual
+    # field-season night rate over the years that pass the weeks and effort
+    # tests; a year covering under half of that season is thin as well.
+    cov <- rep(NA_real_, nrow(yo))
+    if (sum(!base_thin) >= 3L && any(fn)) {
+      per <- (as.integer(rs$week) - 1L) %/% 4L
+      h <- tapply(rs$trapHours[fn], list(rs$year[fn], per[fn]), sum); k <- tapply(rs$catch[fn], list(rs$year[fn], per[fn]), sum)
+      rate <- 24 * k / h; rate[!(h > 0)] <- NA
+      base_rows <- rownames(rate) %in% as.character(yo$year[!base_thin])
+      usual <- apply(rate[base_rows, , drop = FALSE], 2, stats::median, na.rm = TRUE)
+      usual[!is.finite(usual)] <- 0
+      if (sum(usual) > 0) {
+        got <- !is.na(rate)
+        cy <- as.numeric(got %*% (usual / sum(usual)))
+        cov <- cy[match(as.character(yo$year), rownames(rate))]
+      }
+    }
+    thin_cov <- is.finite(cov) & cov < 0.5
+    yo$thin_pool <- base_thin | thin_cov
     med_ne <- stats::median(yo$neff[yo$neff > 0])
-    yo$thin_night <- half(yo$weeks) | yo$neff < 0.5 * med_ne | !(yo$neff > 0)
+    yo$thin_night <- half(yo$weeks) | yo$neff < 0.5 * med_ne | !(yo$neff > 0) | thin_cov
     yo$t <- max(100L, min(yo$T))
     annual_oracle[[site]] <- yo
   }
@@ -257,7 +276,7 @@ if (inherits(annual,"error") || !is.data.frame(annual) || !identical(names(annua
     if (!same(ap$value, yo$pooled) || !same(ap$effort, yo$eff)) note("annual_signals pooled activity differs from the oracle")
     if (!same(an$value, yo$night) || !same(an$effort, yo$neff)) note("annual_signals night activity differs from the oracle")
     if (!same(ac$value, yo$culex)) note("annual_signals Culex share differs from the oracle")
-    if (!identical(ap$thin, yo$thin_pool) || !identical(ac$thin, yo$thin_pool)) note("annual_signals thin flag (pooled) differs from the oracle")
+    if (!identical(ap$thin, yo$thin_pool) || !identical(ac$thin, yo$thin_pool | is.na(yo$culex))) note("annual_signals thin flag (pooled) differs from the oracle")
     if (!identical(an$thin, yo$thin_night)) note("annual_signals thin flag (night) differs from the oracle")
     if (any(ap$thin & !grepl("^thin: ", ap$note)) || any(an$thin & !nzchar(an$note))) note("annual_signals thin row without its reason")
     rich_na <- yo$T < yo$t

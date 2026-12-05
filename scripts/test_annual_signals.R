@@ -17,13 +17,25 @@ fail <- function(...) stop("ANNUAL SIGNALS CONTRACT FAILED: ", ..., call. = FALS
 if (!file.exists(path)) fail(path, " is missing. Run Rscript --vanilla scripts/build_annual_signals.R and commit it.")
 a <- readRDS(path)
 
-# 8. The same bundles give an identical object.
+# 8. The same bundles give the same object (value and effort within 1e-6, the rest identical).
 rebuilt <- commandArgs(trailingOnly = TRUE)[1]
 if (!is.na(rebuilt) && nzchar(rebuilt)) {
   b <- readRDS(rebuilt)
-  if (!identical(a, b)) {
-    what <- tryCatch(all.equal(a, b, tolerance = 0), error = function(e) conditionMessage(e))
-    message("Differences from the rebuild:\n  ", paste(utils::head(as.character(what), 6), collapse = "\n  "))
+  # Compared by content, not with one identical(): R sums differ in the last digits between
+  # Apple silicon and Linux x86, so value and effort may differ by up to 1e-6; the rest must match.
+  num <- c("value", "effort"); what <- character(0)
+  if (!identical(dim(a), dim(b)) || !identical(names(a), names(b))) what <- "shape or column names differ" else {
+    for (col in setdiff(names(a), num)) if (!identical(a[[col]], b[[col]])) what <- c(what, paste("column", col, "differs"))
+    for (col in num) {
+      if (!identical(is.na(a[[col]]), is.na(b[[col]]))) { what <- c(what, paste("NA positions in", col, "differ")); next }
+      d <- suppressWarnings(max(abs(a[[col]] - b[[col]]), na.rm = TRUE))
+      if (is.finite(d) && d > 1e-6) what <- c(what, sprintf("%s differs by up to %.3g", col, d))
+    }
+    at <- function(x) { z <- attributes(x); z[order(names(z))] }
+    if (!identical(at(a), at(b))) what <- c(what, "attributes differ")
+  }
+  if (length(what)) {
+    message("Differences from the rebuild:\n  ", paste(utils::head(what, 6), collapse = "\n  "))
     fail(path, " is not what the committed bundles give. Run Rscript --vanilla scripts/build_annual_signals.R ",
          "and commit data/annual_signals.rds.")
   }

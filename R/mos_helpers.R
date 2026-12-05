@@ -326,6 +326,35 @@ species_detail <- function(obs, sci) {
 # ---------------------------------------------------------------------------
 YEAR_THIN_SHARE <- 0.5
 YEAR_PENDING_SHARE <- 0.2
+# Share of the site's usual mosquito season that a year's night trapping covered.
+# The year is cut into 4-week periods (bouts run every two weeks and the weeks
+# alternate between years, so single weeks do not line up). A period's usual
+# rate is the median, over the base years that trapped it at night, of that
+# period's field-season night catch per 24 trap-hours; its weight is that rate
+# over the sum across periods. A year's coverage is the summed weight of the
+# periods it trapped at night. A year that started after the peak scores low
+# even when its hours look normal. NA at a site with fewer than 3 base years
+# or no night catch. Returns a vector named by year.
+SEASON_PERIOD_WEEKS <- 4L
+mos_season_coverage <- function(effort_week, base_years) {
+  ew <- as.data.frame(effort_week)
+  yrs <- sort(unique(ew$year)); na <- stats::setNames(rep(NA_real_, length(yrs)), yrs)
+  if (!all(c("night_hours", "night_catch") %in% names(ew))) return(na)
+  ew$.h <- num(ew$night_hours); ew$.c <- num(ew$night_catch)
+  ew <- ew[is.finite(ew$.h) & ew$.h > 0, , drop = FALSE]
+  if (!nrow(ew) || length(base_years) < 3L) return(na)
+  ew$.c[!is.finite(ew$.c)] <- 0
+  ew$.p <- (as.integer(ew$week) - 1L) %/% SEASON_PERIOD_WEEKS
+  yp <- stats::aggregate(cbind(.h, .c) ~ year + .p, data = ew, FUN = sum)
+  yp$rate <- 24 * yp$.c / yp$.h
+  base <- yp[yp$year %in% base_years, , drop = FALSE]
+  if (!nrow(base)) return(na)
+  usual <- tapply(base$rate, base$.p, stats::median)
+  if (!(sum(usual) > 0)) return(na)
+  w <- usual / sum(usual)
+  cov <- tapply(yp$.p, yp$year, function(p) sum(w[as.character(unique(p))], na.rm = TRUE))
+  na[names(cov)] <- as.numeric(cov); na
+}
 mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
   if (is.null(effort_week) || !nrow(effort_week) || !"effort_days" %in% names(effort_week)) return(NULL)
   ew <- as.data.frame(effort_week)
@@ -363,12 +392,15 @@ mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
   med_w <- stats::median(out$weeks); med_e <- stats::median(out$effort_days)
   thin_w <- out$weeks < YEAR_THIN_SHARE * med_w
   thin_e <- out$effort_days < YEAR_THIN_SHARE * med_e
-  out$thin <- thin_w | thin_e
+  out$coverage <- if (has_split) mos_season_coverage(ew, out$year[!(thin_w | thin_e)])[as.character(out$year)] else NA_real_
+  thin_c <- is.finite(out$coverage) & out$coverage < YEAR_THIN_SHARE & !(thin_w | thin_e)
+  out$thin <- thin_w | thin_e | thin_c
   out$thin_reason <- ifelse(thin_w & thin_e,
       sprintf("trapped %s with %s effort units, against a usual %s weeks and %s units", weeks_txt(out$weeks),
               fmt_num1(out$effort_days), fmt_num1(med_w), fmt_num1(med_e)),
     ifelse(thin_w, sprintf("trapped %s, against a usual %s", weeks_txt(out$weeks), fmt_num1(med_w)),
-    ifelse(thin_e, sprintf("%s effort units, against a usual %s", fmt_num1(out$effort_days), fmt_num1(med_e)), "")))
+    ifelse(thin_e, sprintf("%s effort units, against a usual %s", fmt_num1(out$effort_days), fmt_num1(med_e)),
+    ifelse(thin_c, sprintf("trapping covered %.0f%% of this site's usual season", 100 * out$coverage), ""))))
   den <- out$positives + out$pending_positive
   out$pending_share <- ifelse(is.finite(den) & den > 0, out$pending_positive / den, NA_real_)
   out$pending_note <- out$pending_share >= YEAR_PENDING_SHARE & out$pending_positive > 0
@@ -384,8 +416,8 @@ mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
 weeks_txt <- function(n) ifelse(n == 1, "1 week", paste(n, "weeks"))
 fmt_num1 <- function(x) { x <- as.numeric(x); ifelse(abs(x - round(x)) < 0.05, format(round(x), big.mark = ",", trim = TRUE), formatC(x, format = "f", digits = 1)) }
 # The note a year carries when its pending share reaches YEAR_PENDING_SHARE.
-pending_note_text <- function(n) sprintf("%s positive sample%s from this year %s still awaiting identification; this year's index is likely low.",
-  format(n, big.mark = ","), ifelse(n == 1, "", "s"), ifelse(n == 1, "is", "are"))
+pending_note_text <- function(n) sprintf("%s positive sample%s from this year %s no species identification in this release, so species counts for this year are low.",
+  format(n, big.mark = ","), ifelse(n == 1, "", "s"), ifelse(n == 1, "has", "have"))
 
 # Catch per 24 trap-hours by year for one species, for the yearly chart: the
 # field-season night index (the bars) and the pooled index (the diamonds), with
@@ -503,7 +535,7 @@ mos_qc <- function(obs, sci, traps = NULL) {
   # interval, so day collections are legitimate and ARE included in the index +
   # denominator alongside night collections. This is an INFO note, not a warning.
   add("info", "Daytime trap interval", "daybout", which(nd %in% "day"),
-      "Collected on the daytime half of a NEON bout (a bout is one night interval plus the following day interval). Day collections are standard and are counted in the activity index and its denominator, the same as night collections. Listed only so you can see the night/day split.")
+      "Collected on the daytime half of a NEON bout (a bout is one night interval plus the following day interval). Day collections are standard and are counted in the pooled index (the diamonds on the yearly chart) and its denominator; the yearly bars use night intervals only. Listed only so you can see the night/day split.")
   out
 }
 # Site-level data-quality summary over every target row, genus and family rank

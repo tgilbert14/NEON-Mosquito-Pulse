@@ -754,7 +754,8 @@ server <- function(input, output, session) {
     body <- div(id="qcCardNode", class="qc-card", `data-short`=gsub("[^A-Za-z]","",substr(r$scientificName,1,20)),
       div(class="qc-head", span(class="qc-emoji","\U0001F9EC"),
         div(div(class="qc-id", em(r$scientificName)), div(class="qc-sci", sprintf("genus %s", r$genus))),
-        div(class="qc-head-badges", glow_badge(paste0(fmt_int(r$total), " caught"), DDL$sky))),
+        div(class="qc-head-badges", glow_badge(local({ yrs <- suppressWarnings(range(as.integer(rv$obs$year), na.rm = TRUE))
+          if (all(is.finite(yrs))) sprintf("%s caught, %d to %d", fmt_int(r$total), yrs[1], yrs[2]) else paste0(fmt_int(r$total), " caught") }), DDL$sky))),
       div(class="qc-tiles",
         tile(fmt_index(r$index), "per 24 trap-hours"), tile(sprintf("%.1f%%", r$ubiquity), "of night intervals"),
         tile(if (r$female + r$male > 0) share_lab(100 * r$female / (r$female + r$male)) else "n/a", "female"),
