@@ -502,3 +502,15 @@ The lead reviews the draft PR and merges it once CI is green on its final
 head, ideally before the 2026-12-05 13:17 UTC run so that run publishes a
 clean candidate; then `post-deploy.yml` confirms Connect serves the merged
 revision. The waiting candidate is superseded by the next full run.
+
+## 2026-12-04 · [Claude] suite `check` and `live` workflows (America/Phoenix)
+
+Branch `ci/check-live` from `master` at `c203e62`. `ci.yml` and `post-deploy.yml` are replaced by
+the suite's `check.yml` and `live.yml` and the shared `ci/` scripts. `check` keeps the app's tests
+(`ci/test.sh`: message handlers, cover, helpers, `verify_bundle.R`, the SRER server render), starts
+the app, and checks `manifest.json` in two parts: file checksums against the files, and package
+names, versions and sources against what CI installs from the 2026-07-15 snapshot. The byte-exact
+manifest gate, the artifact promotion and the OpenBLAS probe are gone. `live` runs
+`scripts/post_deploy_smoke.sh` unchanged and opens "Production health: Mosquito Pulse live check
+failed" on a failure. `refresh-data.yml`, the data and `manifest.json` are unchanged. Local proof:
+`bash ci/local.sh` passed; the PR's `check` run is the CI proof.
