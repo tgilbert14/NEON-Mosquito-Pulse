@@ -298,11 +298,13 @@
         "Repository": "RSPM",
         "Date/Publication": "2026-01-24 07:50:02 UTC",
         "Built": "R 4.5.0; ; 2026-01-25 04:20:21 UTC; unix",
+        "RemotePkgRef": "plotly@4.12.0",
         "RemoteType": "standard",
-        "RemotePkgRef": "plotly",
+        "RemoteEtag": "\"2b86a27ac15ccedc2fe02d5d3e0d0f5f\"",
+        "RemotePackaged": "TRUE",
         "RemoteRef": "plotly",
         "RemoteRepos": "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15",
-        "RemotePkgPlatform": "x86_64-pc-linux-gnu-ubuntu-22.04",
+        "RemotePkgPlatform": "source",
         "RemoteSha": "4.12.0"
       }
     },
