@@ -47,7 +47,7 @@ Last updated 2026-12-04.
   snapshot also rebuilt `glue` on 2026-12-01, which changes its `Built` line.
   Any manifest check run since then fails against a manifest written before.
   Branch `polish/2026-12-cleanup` sets `cran:` to the 2026-07-15 snapshot on
-  every `setup-r` step (`ci.yml`, the refresh producer and validator), the
+  every `setup-r` step (the old `ci.yml`, the refresh producer and validator), the
   suite fix from Small Mammal #102 and Ground Beetle #29, and rolls the cache
   keys. The producer's `neonUtilities` then comes from the snapshot too (4.0.1,
   the suite's minimum for NEON's token authentication; 4.0.2 built the current
@@ -55,9 +55,15 @@ Last updated 2026-12-04.
   manifest with shiny 1.15.0 and `watcher` under "Provenance only": do not
   merge that candidate. After the fix merges, the next full run publishes a
   clean one.
-- Post-deploy: `scripts/post_deploy_smoke.sh` requires the Pages poster marker
-  and a Connect page whose `neon-app-revision` meta matches the md5 of the
-  merged `manifest.json`.
+- Checks: every pull request has to pass `check` (`.github/workflows/check.yml`,
+  explained in `ci/README.md`); `bash ci/local.sh` runs the same steps. It
+  replaced `ci.yml` and the byte-exact manifest gate on 2026-12-04: file
+  checksums are fixed locally with `node ci/manifest.mjs fix`, and package
+  records are compared by name, version and source.
+- Post-deploy: the `live` workflow runs `scripts/post_deploy_smoke.sh`, which
+  requires the Pages poster marker and a Connect page whose `neon-app-revision`
+  meta matches the md5 of the merged `manifest.json`. A failure opens the issue
+  "Production health: Mosquito Pulse live check failed".
 
 ## Open items
 

@@ -180,24 +180,26 @@ and open <http://127.0.0.1:7419/>. The data ship with the repository, so the app
 token. `CARTO_BASEMAP_KEY` (see `.env.example`) is optional; without it the national map uses
 Esri's grey base map instead of CARTO's.
 
-The checks CI runs on the helpers, the server and the cover also run locally:
+Before you push, run the same checks CI runs:
 
 ```bash
-Rscript --vanilla scripts/test_helpers.R
-Rscript --vanilla scripts/test_server_runtime.R
-node scripts/check_cover.mjs
+bash ci/local.sh
 ```
+
+If you changed a file the app publishes, `node ci/manifest.mjs fix` updates its checksum in
+`manifest.json`. [`ci/README.md`](ci/README.md) explains each step.
 
 ## How it refreshes and deploys
 
 - **Deploy.** Posit Connect Cloud publishes the app from the `master` branch, so a reviewed
   merge to `master` is the deploy; GitHub Pages serves the cover from `docs/`. After each
-  merge, `post-deploy.yml` waits until Connect serves the merged revision (its
+  merge, the `live` workflow waits until Connect serves the merged revision (its
   `neon-app-revision` meta equals the md5 of `manifest.json`) and checks the page title and
-  language.
-- **Checks.** `ci.yml` runs on every pull request. It parses the code, runs the helper and
-  server tests, regenerates `manifest.json` under the pinned R 4.5.2 runtime and fails if the
-  committed copy differs.
+  language; a failure opens or updates a production-health issue.
+- **Checks.** Every pull request has to pass one workflow, `check`. It parses the code, runs
+  the helper, bundle and server tests, starts the app, and checks that `manifest.json` lists
+  the published files with their checksums and the package versions CI installs from the
+  dated snapshot ([`ci/README.md`](ci/README.md)).
 - **Refresh.** `refresh-data.yml` runs every Saturday at 06:17 Arizona time and proceeds only
   in the first week of the month. It tests the `NEON_TOKEN` secret against a NEON data
   endpoint, rebuilds all 47 sites from the pinned release in an empty folder, validates the
@@ -232,8 +234,9 @@ data-sample/demo.rds      a copy of the SRER bundle, kept as a sample
 docs/                     cover page (GitHub Pages), science contract, codebook, status and handoff notes
 scripts/                  fetch, bundle, index, manifest, verification and smoke-test scripts
 assets/                   README screenshots (not part of the deployed app)
-manifest.json             the package list Connect Cloud installs (generated in CI)
-.github/workflows/        ci.yml, refresh-data.yml, post-deploy.yml
+manifest.json             the files and package list Connect Cloud installs
+ci/                       what the check and live workflows run (see ci/README.md)
+.github/workflows/        check.yml, live.yml, refresh-data.yml
 DEPLOY.md                 deploy steps and production URLs
 AGENTS.md                 working rules for coding agents
 ```
