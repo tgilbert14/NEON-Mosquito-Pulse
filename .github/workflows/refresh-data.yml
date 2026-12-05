@@ -310,6 +310,7 @@ jobs:
           Rscript --vanilla scripts/build_climate.R
           Rscript --vanilla scripts/build_cross_site.R
           Rscript --vanilla scripts/build_search_index.R
+          Rscript --vanilla scripts/build_annual_signals.R
       - name: Generate and verify exact candidate
         run: |
           set -euo pipefail
