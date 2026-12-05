@@ -14,3 +14,13 @@ is_target,obs,boolean,Culicidae target gate,Coarse target records may enter tota
 is_species,obs,boolean,Accepted species/subspecies gate,Required for richness and incidence
 held_identifications,held,row count,Audit trail for unusable catch records,Never contributes to numerator or supported zero
 mos_per_24h,site index,mosquitoes per 24 trap-hours,Whole-trap target catch divided by valid duration,Within-site activity index only
+season_phase,effort,field/off,"off when a core site's event sets night traps only, at 3 or fewer plots; field otherwise",Schema v3; derived from a v2 bundle by mos_bundle_effort_fields(); a proxy for NEON's off-season design
+trapType,effort,category,NEON trap bait (dry ice or CO2 canister),Schema v3 from the next refresh; carried for the per-site canister switch; not yet read by the app
+night_hours,effort_week,trap-hours,Trap-hours of field-season night intervals with a resolved catch,Schema v3; the yearly night index denominator
+night_catch,effort_week,estimated mosquitoes,Whole-trap catch of those field-season night intervals,Schema v3; night index = 24 x night_catch / night_hours
+day_hours,effort_week,trap-hours,Trap-hours of field-season day intervals with a resolved catch,Schema v3; the daytime share in How this site was sampled
+day_catch,effort_week,estimated mosquitoes,Whole-trap catch of those field-season day intervals,Schema v3
+off_hours,effort_week,trap-hours,Trap-hours of off-season intervals with a resolved catch,Schema v3; in the pooled index; left out of the night index
+off_catch,effort_week,estimated mosquitoes,Whole-trap catch of off-season intervals,Schema v3
+pending_positive,effort_week,intervals,Sampled intervals flagged targetTaxaPresent=Y whose catch is not yet resolved,Schema v3; a year at 20% or more of positive plus pending carries a note
+annual_signals,data/annual_signals.rds,see unit column,"Yearly Atlas feed: site, year, signal, value, unit, effort, effort_unit, thin, note",Contract neon-annual-signals-v1; built by scripts/build_annual_signals.R from the committed bundles

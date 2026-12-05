@@ -40,14 +40,17 @@ and the [cover page](https://tgilbert14.github.io/NEON-Mosquito-Pulse/). It is o
    ![The Pulse at SRER: weekly median activity near zero until late June, peaking around week 32 inside a green summer-monsoon band, with a grey band for the middle half of years](assets/walkthrough-03-pulse.png)
 
 4. **Pin a species on the Swarm Board.** Each dot is a species, placed by the share of
-   sampled intervals it turns up in and by its activity index. Tap a dot to pin its card.
+   night intervals it turns up in and by its activity index. Tap a dot to pin its card.
 
    ![The Swarm Board at SRER with Psorophora columbiae pinned: 7.76 per 24 trap-hours, in 10.3% of sampled intervals, more than 99.9% female, 16,464 caught, and an Open species profile button](assets/walkthrough-04-swarm-board.png)
 
 5. **Open its species profile.** *Open species profile* on the card shows the sex split and
-   the catch per 24 trap-hours by year. A dashed line marks 2018, when NEON cut each trapping
-   bout from two nights to one; a dotted line marks 2024, when the traps switched from dry ice
-   to CO₂ canisters.
+   the catch per 24 trap-hours by year: bars for field-season night intervals, which stay
+   comparable across years, and a diamond for all intervals pooled. Dashed lines mark 2018,
+   when NEON cut each trapping bout from two nights to one, and 2024, when the traps switched
+   from dry ice to CO₂ canisters. Grey bars are thin years, a light band marks a documented
+   gap such as 2015 or COVID-19, and a star marks a year with many samples that have no
+   species identification in this release.
 
    ![The species profile for Psorophora columbiae: tiles for activity, ubiquity, female share, 10 traps and 433 records, the sex split, and catch per 24 trap-hours by year with dashed and dotted method-change lines](assets/walkthrough-05-species-profile.png)
 
@@ -75,12 +78,16 @@ catch, a note under the headline gives the index without it.
 species accumulation curve, and a Chao2 estimate of how many species use the site, with a 95%
 interval and the sample coverage.
 
-**Swarm Board.** Every species at once by ubiquity and activity index. Pinned cards can be
-dragged and resized, and each opens its species profile.
+**Swarm Board.** Every species at once by ubiquity (share of night intervals) and activity
+index. Pinned cards can be dragged and resized, and each opens its species profile.
 
-**Species profile.** Headline tiles, the sex split, catch per 24 trap-hours by year with the
-two method changes marked, the review flags, and downloads: a species card (PNG), the records,
-the QC report and the column codebook (CSV).
+**Species profile.** Headline tiles, the sex split, catch per 24 trap-hours by year with method
+changes, gaps and thin years marked, the review flags, and downloads: a species card (PNG), the
+records, the QC report and the column codebook (CSV).
+
+**How this site was sampled.** The link at the end of each effort caption opens the site's
+effort by year (weeks trapped, effort in 24 trap-hours, daytime share, thin and pending notes)
+and its dated notes, each with the NEON document it comes from.
 
 **Across the continent.** Five community measures (activity index on a log scale, rarefied
 richness, observed richness, Culex share and common-species diversity) against warm-season
@@ -93,8 +100,10 @@ and colored by richness or activity. Tap a grid for the species caught there.
 
 ![The Map tab at SRER: CO2-trap grids on a terrain map, colored by species richness, with the species list for grid 032 (13 species) below](assets/highlight-trap-map.jpg)
 
-**Search the network.** Every site where a species has been caught, or every site above a
-Culex-share or activity threshold, each row with a link that loads that site.
+**Search the network.** Every site where a species has been caught, ranked by its activity
+index with the effort beside it, or every site above a Culex-share or activity threshold, each
+row with a link that loads that site. The species table's CSV adds the estimated total caught
+next to the effort.
 
 ![Search the network for Culex tarsalis: 30 of 47 sites, a table of site, name, activity index, ubiquity, total caught and years, each with a Go to site link](assets/highlight-search.png)
 
@@ -118,7 +127,8 @@ abbreviations (*Ps. columbiae*) so the bars keep their room.
 | Sampling effort (24-hour units) | `trapHours ÷ 24` over every sampled interval. Day and night intervals stay separate opportunities even when they share a date. | Intervals whose catch is pending, held or unknown are counted here but left out of every rate rather than counted as zero. |
 | Species | The number of different species caught across all years. Only species and subspecies identifications count (no `sp.` or slash names). | CO₂ traps miss day-active and rare species, so the true total is higher (see Chao2). |
 | Female share | Share of sexed mosquitoes that were female. | CO₂ traps select host-seeking females by design, so a near-all-female catch is the trap working, not a real sex ratio. |
-| Ubiquity | Share of sampled intervals (with a known catch) in which the species was caught. | Less catch-biased than the index, still bound by what the trap detects. |
+| Ubiquity | Share of night intervals (with a known catch) in which the species was caught. | Night only, because from 2018 half of all intervals are daytime against a third before. Less catch-biased than the index, still bound by what the trap detects. |
+| Yearly index (species profile) | Bars: 24 × field-season night catch ÷ night trap-hours. Diamonds: the activity index over all intervals. Grey: a thin year, with under half the site's usual weeks or effort. A star: 20% or more of the year's positive samples still await identification. | The bars compare across the 2018 change. The pooled diamonds drop at 2018 for design reasons, because daytime rose from about 23% to 34% of trap-hours. |
 | Seasonal pulse | Median activity index for each week of the year across the sampled years; the band is the 25th to 75th percentile of years. The summer-rain band is drawn only at sites with a NEON rain gauge and a summer rain peak. | Weeks with no trapping are gaps, not zeros. Overlap with the rain window is descriptive and correlational, within one site. |
 | Chao2 | Incidence-based, bias-corrected minimum estimate of richness (Chao 1987), with one sampled interval as the sampling unit and a 95% interval. Sample coverage (Chao & Jost 2012) is the share of trap records that belong to species already caught. | A minimum. When few species turned up exactly twice the point estimate is volatile: read the range and the coverage. Coverage near 1 means the uncaught species are rare in these traps, not that few are missing. |
 | Rarefied richness | Species richness rarefied to a common number of sampled intervals, the smallest among the compared sites (incidence rarefaction; Colwell et al. 2012). | Compares sites at equal effort; still a comparison of different places. |
@@ -129,8 +139,11 @@ abbreviations (*Ps. columbiae*) so the bars keep their room.
 
 Two NEON method changes run through the multi-year views: from 2018 each trapping bout has one
 night instead of two, and from 2024 the traps are baited with CO₂ canisters instead of dry ice
-(PUUM from mid-2022). The yearly chart marks both, and the Pulse says when it pools them. The
-full rules (what counts as a zero, what is held, which records are eligible) are in
+(PUUM from mid-2022). NEON also documents gaps, such as the 2015 suspension at 13 sites and
+reduced COVID-19 sampling in 2020 and 2021. Pooled views say so in one caption line that links
+to *How this site was sampled*; the yearly chart uses night intervals and marks the changes and
+gaps. The dated notes live in one table, `SAMPLING_NOTES` in `R/sampling_notes.R`. The full
+rules (what counts as a zero, what is held, which records are eligible) are in
 [docs/SCIENCE-CONTRACT.md](docs/SCIENCE-CONTRACT.md).
 
 ## Data
@@ -142,7 +155,9 @@ full rules (what counts as a zero, what is held, which records are eligible) are
   [10.48443/rmw1-me46](https://doi.org/10.48443/rmw1-me46): 47 terrestrial sites, data from
   2014-01 through 2024-12. The release is named in one file, `R/mos_release.R`.
 - **Bundles:** one `.rds` file per site in `data/sites/`, plus national indexes for the picker,
-  the search and the climate chart. The app reads only these files and makes no NEON request.
+  the search and the climate chart, and `data/annual_signals.rds`, the yearly signals the
+  Cross-Product Response Atlas reads (feed contract `neon-annual-signals-v1`). The app reads
+  only these files and makes no NEON request.
   The bundles were last rebuilt on 2026-10-22; `data/source-receipt.csv` records each site's
   row counts, raw-package MD5 and NEON's available months.
 - **Columns:** the codebook download in the app's About tab describes every CSV column;
@@ -223,12 +238,13 @@ server.R                  every chart, table, download and interaction
 R/mos_helpers.R           the numbers: activity index, pulse, Swarm Board, Chao2, rarefaction, flags
 R/mos_bundle_contract.R   how NEON's raw tables become a site bundle (intervals, outcomes, expansion)
 R/mos_release.R           the pinned NEON release
+R/sampling_notes.R        dated sampling notes (design changes, gaps) with their NEON sources
 R/mos_report_pdf.R        the one-page site report (PDF)
 R/site_metadata.R         site names, states and one-line descriptions
 www/                      app CSS and JavaScript (pin cards, loader) and the cover illustration
 data/sites/               one bundle per site (47 .rds files)
 data/env/                 per-site climate overlays
-data/*.rds                national indexes: picker, search, climate and cross-site tables
+data/*.rds                national indexes (picker, search, climate, cross-site) and the Atlas feed
 data/source-receipt.csv   per-site release receipt
 data-sample/demo.rds      a copy of the SRER bundle, kept as a sample
 docs/                     cover page (GitHub Pages), science contract, codebook, status and handoff notes

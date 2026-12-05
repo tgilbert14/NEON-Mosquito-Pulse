@@ -310,12 +310,14 @@ jobs:
           Rscript --vanilla scripts/build_climate.R
           Rscript --vanilla scripts/build_cross_site.R
           Rscript --vanilla scripts/build_search_index.R
+          Rscript --vanilla scripts/build_annual_signals.R
       - name: Generate and verify exact candidate
         run: |
           set -euo pipefail
           Rscript --vanilla scripts/write_manifest.R
           Rscript --vanilla scripts/test_helpers.R
           Rscript --vanilla scripts/verify_bundle.R
+          Rscript --vanilla scripts/test_annual_signals.R
           Rscript --vanilla -e 'Sys.setenv(MOS_LIVE="0"); source("global.R"); source("ui.R"); candidate <- source("server.R")$value; stopifnot(inherits(ui,"shiny.tag.list") || inherits(ui,"shiny.tag"),is.function(candidate))'
           node scripts/check_custom_message_handlers.mjs
           node scripts/check_cover.mjs

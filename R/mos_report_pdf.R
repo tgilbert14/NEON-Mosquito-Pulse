@@ -12,10 +12,12 @@
 #   peak  list(week, n_years, years_total, month_label) from pulse_peak()
 #   meta  bundle meta (site, years, release, doi, product, n_occ_attempted,
 #         n_zero_catch)
+#   notes the site's rows of SAMPLING_NOTES (sampling_notes_for()); their
+#         labels print as one line above the footer
 # ===========================================================================
 
 build_mos_report_pdf <- function(file, label, sv, board, peak, meta,
-                                 coarse_share = NA_real_, top_note = NULL) {
+                                 coarse_share = NA_real_, top_note = NULL, notes = NULL) {
   # Palette: www/mosquito.css light tokens. Genus colors are the locked data
   # palette from global.R (GENUS_COL), copied so this file stands alone.
   P <- list(navy = "#2a2342", ink = "#221d36", ink2 = "#463d63", muted = "#6f6790",
@@ -206,6 +208,17 @@ build_mos_report_pdf <- function(file, label, sv, board, peak, meta,
     graphics::text(4, yy_d - 0.3, "A CO2 trap draws host-seeking females, so the catch reflects trap pull and weather as well as how many mosquitoes are around.",
                    col = P$muted, cex = 0.62, adj = 0)
   }, x = 4, y = 26.8)
+
+  # ---- sampling notes (SAMPLING_NOTES labels, sources in the summary CSV) ----
+  if (is.data.frame(notes) && nrow(notes) && "label" %in% names(notes)) {
+    section({
+      labs <- gsub("₂", "2", as.character(notes$label))
+      s <- paste0("Sampling notes: ", paste(labs, collapse = "; "),
+                  ". Each is dated and sourced to NEON in the app's How this site was sampled view and in the summary CSV.")
+      yy_n <- 16.2
+      for (ln in utils::head(strwrap(s, width = 140), 3)) { graphics::text(4, yy_n, ln, col = P$ink2, cex = 0.6, adj = 0); yy_n <- yy_n - 1.5 }
+    }, x = 4, y = 16.2)
+  }
 
   # ---- footer: citation ----------------------------------------------------
   section({

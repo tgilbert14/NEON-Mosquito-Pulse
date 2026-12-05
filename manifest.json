@@ -3108,8 +3108,11 @@
     "data-sample/demo.rds": {
       "checksum": "e47b1a8af866d9c2a6c3b3f9fb89f226"
     },
+    "data/annual_signals.rds": {
+      "checksum": "e549ffc4f8eb1f788bcf6f5a24f74fe6"
+    },
     "data/cross_site.rds": {
-      "checksum": "e4059beb1fb7af2f2e11bb7b3f1941aa"
+      "checksum": "7a9a1dc652100281592567dfebfa8bc2"
     },
     "data/env/ABBY.rds": {
       "checksum": "7ab41721cc285cd950c65775f7c43658"
@@ -3250,7 +3253,7 @@
       "checksum": "09eaf8b677d24ddcc48b6fa0e23e6040"
     },
     "data/search_index.rds": {
-      "checksum": "89133b015757e61013f8fe4c8085053c"
+      "checksum": "58646c9b7cb341a8ec0b60d16f8f2ccd"
     },
     "data/site_climate.rds": {
       "checksum": "679a534ef08be5711c967dc4e566ded6"
@@ -3406,28 +3409,31 @@
       "checksum": "c44660d79c0c4f7f7610e2c810e397af"
     },
     "global.R": {
-      "checksum": "2843c907748ffacb8ab2853fb932c071"
+      "checksum": "e5b38d4babdc2e817b7bb8f52facaa9c"
     },
     "R/mos_bundle_contract.R": {
-      "checksum": "3f602e5ea2de90410a9c002c6f5285ed"
+      "checksum": "0107bfecc6837e8389e410e3e4e725d1"
     },
     "R/mos_helpers.R": {
-      "checksum": "1863f12bad2af140a03e42ddd9e22bee"
+      "checksum": "44b618cab9fc49629913568c0ee94528"
     },
     "R/mos_release.R": {
       "checksum": "fb62f55649bf42c51cc9b895e5d5d8d3"
     },
     "R/mos_report_pdf.R": {
-      "checksum": "916ddaeb225fc0ecb26c771413229600"
+      "checksum": "3cbf291f91bd3c54c9374e20f2c1cdb6"
+    },
+    "R/sampling_notes.R": {
+      "checksum": "e15b066da7ec1d4a11c2bd3e54cec011"
     },
     "R/site_metadata.R": {
       "checksum": "754f0de3f62dedf7d9c9da17aa552213"
     },
     "server.R": {
-      "checksum": "1a009b881d2169efb39e6eb65d6b2a89"
+      "checksum": "7d96fe0a3b88fd889ca287f15de4bca3"
     },
     "ui.R": {
-      "checksum": "b943fd67981baec2a2985f556d1ab5d9"
+      "checksum": "7fe789c0dac0a5006f6f0a9c301090c5"
     },
     "www/app.js": {
       "checksum": "fdd2b4ca07c16efb5bbac15fa06318d6"
@@ -3436,7 +3442,7 @@
       "checksum": "889cc3ed11da7f189989cc8fc9ff1c99"
     },
     "www/mosquito.css": {
-      "checksum": "9e9c42837704f06a2e8035fdcc56e5d6"
+      "checksum": "92d7e52675ce88a6faf60d37a8570a75"
     },
     "www/pincards.js": {
       "checksum": "53c80ca7bbd7b99e4259206470b55693"

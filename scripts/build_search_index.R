@@ -9,8 +9,8 @@
 #   taxa  — one row per (scientificName x site): genus, is_culex, the per-site
 #           MEASURE (activity index = whole-trap-scaled count / 24 trap-hours, the
 #           app's honest within-site unit, from vector_board), ubiquity (% of
-#           attempted occasions present), total catch, and year_min/year_max.
-#           This drives FIND-A-TAXON.
+#           resolved night intervals present), total catch beside the site's
+#           resolved effort, and year_min/year_max. This drives FIND-A-TAXON.
 #   sites — the site-level metrics (reuse site_index) + culex_share, for the
 #           THRESHOLD query (Culex share > X%, activity index > X / 24 trap-hours).
 #
@@ -22,6 +22,7 @@ suppressWarnings(suppressMessages({ library(dplyr) }))
 # reuse the SINGLE measure builder so the Search index never diverges from the
 # Swarm Board / hero (the single-builder-precompute rule).
 source("R/mos_release.R", local = TRUE)
+source("R/mos_bundle_contract.R", local = TRUE)
 source("R/mos_helpers.R", local = TRUE)
 
 SITE_DIR <- "data/sites"
@@ -35,13 +36,14 @@ taxa_rows <- list()
 site_rows <- list()
 for (f in files) {
   site <- sub("\\.rds$", "", basename(f))
-  b <- tryCatch(readRDS(f), error = function(e) NULL)
+  b <- tryCatch(mos_bundle_effort_fields(readRDS(f)), error = function(e) NULL)
   if (is.null(b) || is.null(b$obs)) next
   tn   <- b$meta$effort_days %||% b$meta$trap_nights %||% (if (!is.null(b$traps$effort_days)) sum(b$traps$effort_days, na.rm = TRUE) else NA_real_)
   nocc <- b$meta$n_occ_attempted %||% sum(b$effort$valid_effort %in% TRUE)
 
   # per-(species x this site) measure — exactly the Swarm Board's index + ubiquity
-  brd <- vector_board(b$obs, n_occ = nocc, trap_nights = tn)
+  night <- night_intervals(b$effort)
+  brd <- vector_board(b$obs, n_occ = nocc, trap_nights = tn, night_ids = night)
   if (!is.null(brd) && nrow(brd)) {
     # year range a species was actually caught at this site
     sp <- target_only(species_level_only(b$obs))
@@ -55,8 +57,10 @@ for (f in files) {
         is_culex = .data$genus == "Culex",
         site = site,
         activity_index = .data$index,       # within-site activity index (per 24 trap-hours)
-        ubiquity = .data$ubiquity,          # % of attempted occasions present
-        total = round(.data$total)) %>%
+        ubiquity = .data$ubiquity,          # % of resolved night intervals present
+        n_night_intervals = length(night),  # the ubiquity denominator
+        total = round(.data$total),         # estimated catch, all years: grows with effort
+        effort_days = round(tn, 2)) %>%     # the site's resolved effort, 24-hour units
       dplyr::left_join(yr, by = "scientificName")
   }
 

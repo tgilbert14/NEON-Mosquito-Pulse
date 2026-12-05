@@ -7,9 +7,12 @@
 # context here; this catch product carries no pathogen test or health-risk result.
 #
 # One row per site: site, T_occ, S_obs, S_rare, t_used, coverage, hill_q1,
-# hill_q2, mean_ubiquity, pct_culex.  Run:  Rscript scripts/build_cross_site.R
+# hill_q2, mean_ubiquity (% of night intervals), pct_culex.
+# Run:  Rscript scripts/build_cross_site.R
 # ===========================================================================
-suppressMessages({ library(dplyr) })
+suppressMessages({ library(dplyr); library(tibble) })
+source("R/mos_release.R")
+source("R/mos_bundle_contract.R")
 source("R/mos_helpers.R")
 
 files <- list.files("data/sites", pattern = "\\.rds$", full.names = TRUE)
@@ -18,10 +21,13 @@ if (!length(files)) stop("No site bundles in data/sites — run scripts/bundle_m
 inc <- list(); base <- list()
 for (f in files) {
   s <- sub("\\.rds$", "", basename(f))
-  b <- tryCatch(readRDS(f), error = function(e) NULL); if (is.null(b) || is.null(b$obs)) next
+  b <- tryCatch(mos_bundle_effort_fields(readRDS(f)), error = function(e) NULL); if (is.null(b) || is.null(b$obs)) next
   si <- site_incidence(b$obs, b$meta$n_occ_attempted); if (is.null(si) || si$T < 2) next
   inc[[s]] <- si
-  brd <- vector_board(b$obs, b$meta$n_occ_attempted %||% si$T, b$meta$effort_days %||% b$meta$trap_nights)
+  # mean_ubiquity on night intervals, the Swarm Board's axis: from 2018 half of all
+  # intervals are daytime, so a share of all intervals favours sites that began earlier.
+  brd <- vector_board(b$obs, b$meta$n_occ_attempted %||% si$T, b$meta$effort_days %||% b$meta$trap_nights,
+                      night_ids = night_intervals(b$effort))
   gs  <- genus_share(b$obs); culex <- if (!is.null(gs)) gs$share[gs$genus == "Culex"] else NA_real_
   base[[s]] <- data.frame(site = s, T_occ = si$T, S_obs = length(si$Y),
                           mean_ubiquity = round(mean(brd$ubiquity), 1),

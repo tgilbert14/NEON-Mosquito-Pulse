@@ -80,7 +80,9 @@ leaflet_safe_remove <- function(map) htmlwidgets::onRender(map, "function(el, x)
 
 source("R/mos_release.R", local = FALSE)
 source("R/site_metadata.R", local = FALSE)
+source("R/mos_bundle_contract.R", local = FALSE)   # season_phase and the split effort_week for v2 bundles
 source("R/mos_helpers.R",   local = FALSE)
+source("R/sampling_notes.R", local = FALSE)
 source("R/mos_report_pdf.R", local = FALSE)
 
 NEON_DPID <- "DP1.10043.001"   # Mosquitoes sampled from CO2 traps
@@ -216,6 +218,13 @@ info_pop <- function(title, ..., placement = "auto")
 js_str <- function(x) as.character(jsonlite::toJSON(as.character(x)[1], auto_unbox = TRUE))
 insight_banner <- function(icon, ..., tone = "navy")
   div(class = paste("chart-insight", paste0("ci-", tone)), bsicons::bs_icon(icon), div(class = "ci-text", ...))
+# The one link to the "How this site was sampled" view. site = "" means the
+# loaded site; the About-this-site modal on the picker passes its own code.
+how_link <- function(site = "") tags$button(type = "button", class = "how-sampled",
+  onclick = sprintf("Shiny.setInputValue('howSampled',%s,{priority:'event'})", js_str(site %||% "")),
+  "How this site was sampled")
+# One muted line under an effort-sensitive chart: the unit, then the link.
+effort_cap <- function(text, site = "") p(class = "qc-cap-note effort-cap", text, " ", how_link(site))
 glow_badge <- function(label, color = "#7c52e0", glow = color)
   span(class = "glow-badge", style = sprintf("color:#fff; background:%s; border-color:%s;", color, color), label)
 card_head <- function(icon, title, ...)

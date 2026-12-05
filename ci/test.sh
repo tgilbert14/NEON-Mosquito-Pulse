@@ -16,5 +16,14 @@ Rscript --vanilla scripts/test_helpers.R
 # package sources.
 Rscript --vanilla scripts/verify_bundle.R
 
+# The Atlas feed: rebuild data/annual_signals.rds from the committed bundles
+# into a temporary file; the committed file must be identical to it and meet
+# the feed contract neon-annual-signals-v1. The fix for a mismatch is to run
+# scripts/build_annual_signals.R and commit its output.
+feed_dir="$(mktemp -d)"
+trap 'rm -rf "$feed_dir"' EXIT
+Rscript --vanilla scripts/build_annual_signals.R "$feed_dir/annual_signals.rds" >/dev/null
+Rscript --vanilla scripts/test_annual_signals.R "$feed_dir/annual_signals.rds"
+
 # Load a real bundled site (SRER) through the Shiny server and render it.
 Rscript --vanilla scripts/test_server_runtime.R
