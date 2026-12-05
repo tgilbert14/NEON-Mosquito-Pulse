@@ -61,7 +61,7 @@ From 2018 daytime rose from about 23% to 34% of trap-hours, and a daytime interv
 | `mosq_richness_rare` | incidence richness rarefied to the site's fixed `t = max(100, fewest intervals in a year)`; NA in a year with fewer than `t` intervals |
 | `mosq_culex_share` | Culex share of the whole-trap catch, % |
 
-`thin` follows the yearly chart's rule and is TRUE for richness below `t`; `value` stays filled on thin rows and is NA only where a signal is undefined (no field-season night effort, no catch, too few intervals to rarefy), with the reason in `note`. `ci/test.sh` rebuilds the feed from the committed bundles and fails unless the committed file is identical; `scripts/test_annual_signals.R` checks the contract.
+`thin` follows the yearly chart's rule and is TRUE for richness below `t`; `value` stays filled on thin rows and is NA only where a signal is undefined (no field-season night effort, no catch, too few intervals to rarefy), with the reason in `note`. `value` and `effort` are stored at 6 decimals: R sums doubles in long double, 80-bit on x86_64 Linux and 64-bit on Apple silicon, so unrounded values differ in the last bits between a Mac build and a Linux rebuild. `ci/test.sh` rebuilds the feed from the committed bundles and fails unless the committed file is identical; `scripts/test_annual_signals.R` checks the contract.
 
 ## Outcome and zero contract
 

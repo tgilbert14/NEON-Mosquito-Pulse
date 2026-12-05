@@ -539,6 +539,10 @@ committed bundles and `data/annual_signals.rds` is new.
 - `aefe8ef` the yearly chart labels and the effort table on a phone.
 - `ac593b3` the feed meets `neon-annual-signals-v1`; `ci/test.sh` rebuilds and
   compares it.
+- `810f94c` feed values and effort stored at 6 decimals. The first PR check rebuilt
+  the feed on Linux and it was not identical to the Mac build (long double sums
+  differ in the last bits; SJER's median night effort 111.45 printed as 111.4 on
+  one and 111.5 on the other). The PR check then passed with an identical rebuild.
 
 ### Evidence
 
