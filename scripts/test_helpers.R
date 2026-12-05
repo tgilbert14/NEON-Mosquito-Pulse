@@ -5,6 +5,7 @@ suppressWarnings(suppressMessages({
 }))
 source("R/mos_bundle_contract.R")
 source("R/mos_helpers.R")
+source("R/sampling_notes.R")
 
 fail <- function(message) stop("CONTRACT TEST FAILED: ", message, call. = FALSE)
 expect <- function(condition, message) if (!isTRUE(condition)) fail(message)
@@ -55,7 +56,13 @@ expect(abs(bundle$meta$valid_effort_days - 2) < 1e-9, "12h + 12h + 24h of sample
 expect(abs(bundle$meta$unavailable_effort_days - 1) < 1e-9 && bundle$meta$n_unavailable_outcome == 1L,
        "the held interval's 24h must be disclosed as unavailable effort, not dropped silently")
 expect(abs(sum(bundle$effort_week$effort_days) - 1) < 1e-9, "effort_week must carry resolved effort only")
-expect(identical(bundle$meta$schema_version, "mosquito-pulse-opportunity-v2"), "resolved-effort bundles are schema v2")
+expect(identical(bundle$meta$schema_version, "mosquito-pulse-opportunity-v3"), "bundles with season_phase and the night/day split are schema v3")
+expect(all(c("season_phase", "trapType") %in% names(bundle$effort)), "the producer carries season_phase and trapType on every interval")
+expect(all(MOS_EFFORT_WEEK_V3 %in% names(bundle$effort_week)), "effort_week carries the night/day/off split and pending_positive")
+expect(sum(bundle$effort_week$night_hours) == 12 && sum(bundle$effort_week$day_hours) == 12 &&
+         sum(bundle$effort_week$night_catch) == 14 && sum(bundle$effort_week$day_catch) == 0,
+       "the 12 h positive night and 12 h zero day split into night and day effort")
+expect(sum(bundle$effort_week$pending_positive) == 1L, "the held Y interval is one pending positive, outside every rate")
 expect(bundle$meta$n_zero_catch == 1L, "only targetTaxaPresent=N is a supported zero catch")
 expect(bundle$meta$n_held_identifications == 1L, "invalid proportionIdentified must be held")
 expect(abs(sum(bundle$obs$count) - 14) < 1e-9, "eligible identified counts must expand continuously by 1/p")
@@ -182,4 +189,120 @@ ch <- chao2_collections(tibble::tibble(scientificName = c("a", "b", "c", "c"), o
   is_target = TRUE, is_species = TRUE), n_occ = 10)
 expect(abs(ch$chao2 - (3 + 0.9 * 2 * 1 / (2 * 2))) < 0.051, "Chao2 point estimate uses the bias-corrected (Q2 + 1) form")
 
-cat("OK: Mosquito opportunity, zero-catch, expansion, richness, and accumulation contracts passed.\n")
+# ---- season_phase: off season = a night-only event at 3 or fewer plots at a core site
+season_trap <- function(site_events) {
+  rows <- lapply(seq_len(nrow(site_events)), function(i) {
+    e <- site_events[i, ]
+    tibble::tibble(uid = paste0(e$event, "-", e$plot, "-", e$nod), eventID = e$event, sampleID = NA_character_,
+      plotID = e$plot, setDate = "2018-05-01T18:00:00Z",
+      collectDate = if (e$nod == "night") "2018-05-02T06:00:00Z" else "2018-05-02T18:00:00Z",
+      trapHours = 12, nightOrDay = e$nod, targetTaxaPresent = "N", samplingImpractical = e$si,
+      sampleCondition = NA_character_, fanStatus = NA_character_, catchCupStatus = NA_character_, CO2Status = NA_character_)
+  })
+  dplyr::bind_rows(rows)
+}
+ev <- tibble::tibble(
+  event = c(rep("off3", 3), rep("field4", 4), "mixed", "mixed", rep("missed", 5)),
+  plot = c("P1", "P2", "P3", "P1", "P2", "P3", "P4", "P1", "P1", "P1", "P2", "P3", "P4", "P5"),
+  nod = c(rep("night", 7), "night", "day", rep("night", 5)),
+  si = c(rep(NA, 9), NA, NA, NA, "logistical", "logistical"))
+core_eff <- mos_build_effort(season_trap(ev), "CPER")
+core_eff$denominator_ok <- core_eff$valid_effort; core_eff$zero_catch <- core_eff$valid_effort
+core_eff$target_count <- 0; core_eff$unavailable_days <- 0
+phase <- setNames(mos_season_phase(core_eff), core_eff$eventID)
+expect(all(phase[names(phase) == "off3"] == "off"), "a core-site event of 3 night-only plots is off season")
+expect(all(phase[names(phase) == "field4"] == "field"), "4 plots is a field bout")
+expect(all(phase[names(phase) == "mixed"] == "field"), "an event with a day interval is a field bout")
+expect(all(phase[names(phase) == "missed"] == "field"), "plots count over every row of the event, so missed plots keep a field bout a field bout")
+expect(all(mos_season_phase(mos_build_effort(season_trap(ev[1:3, ]), "TEST")) == "field"), "only core sites trap off season")
+core_eff$season_phase <- mos_season_phase(core_eff)
+cw <- mos_effort_week(core_eff)
+expect(sum(cw$off_hours) == 36 && sum(cw$night_hours) == 12 * 4 + 12 + 12 * 3 && sum(cw$day_hours) == 12,
+       "off-season hours leave the night/day split; missed intervals add nothing")
+v2_like <- list(effort = core_eff[, setdiff(names(core_eff), "season_phase")],
+                effort_week = cw[, c("year", "week", "opportunities", "zero_catches", "unavailable_days", "effort_days")])
+v2_fixed <- mos_bundle_effort_fields(v2_like)
+expect(identical(v2_fixed$effort$season_phase, core_eff$season_phase) &&
+         isTRUE(all.equal(as.data.frame(v2_fixed$effort_week[, MOS_EFFORT_WEEK_V3]), as.data.frame(cw[, MOS_EFFORT_WEEK_V3]))),
+       "a v2 bundle gains the same season_phase and effort_week split the producer writes")
+
+# ---- mos_year_index: night index, pooled index, thin years and pending notes
+yi_eff <- tibble::tibble(
+  effort_id = letters[1:8], year = c(2016L, 2016L, 2017L, 2017L, 2018L, 2018L, 2019L, 2017L), week = 20L,
+  nightOrDay = c("night", "day", "night", "day", "night", "night", "night", "night"),
+  season_phase = c("field", "field", "field", "field", "field", "off", "field", "field"),
+  trapHours = c(12, 12, 12, 12, 12, 12, 6, 12), target_count = c(6, 1, 3, 0, 2, 0, 0, 0),
+  valid_effort = TRUE, denominator_ok = c(rep(TRUE, 7), FALSE), targetTaxaPresent = c("Y", "Y", "Y", "N", "Y", "N", "N", "Y"))
+yi_eff$effort_days <- yi_eff$trapHours / 24
+yi_eff$zero_catch <- yi_eff$denominator_ok & yi_eff$target_count == 0
+yi_eff$unavailable_days <- ifelse(yi_eff$denominator_ok, 0, yi_eff$effort_days)
+yi_obs <- tibble::tibble(effort_id = c("a", "b", "c", "e"), occ_id = c("a", "b", "c", "e"), year = c(2016L, 2016L, 2017L, 2018L),
+  scientificName = "Culex tarsalis", count = c(6, 1, 3, 2), is_target = TRUE, is_species = TRUE, genus = "Culex",
+  sex = "F", trapkey = "P1", vernacularName = NA_character_)
+yi <- mos_year_index(yi_obs, mos_effort_week(yi_eff), yi_eff)
+expect(isTRUE(all.equal(yi$index, c(7, 3, 2, 0))) && isTRUE(all.equal(yi$night_index, c(12, 6, 4, 0))),
+       "pooled = catch / 24-hour units; night = 24 x field-season night catch / night hours, the off-season night left out")
+expect(identical(yi$thin, c(FALSE, FALSE, FALSE, TRUE)) && grepl("effort units, against a usual 1$", yi$thin_reason[4]),
+       "a year under half the site's median effort is thin and says why")
+expect(identical(yi$pending_note, c(FALSE, TRUE, FALSE, FALSE)) && yi$pending_positive[2] == 1,
+       "a year with 1 pending positive against 1 positive (50%) carries the pending note")
+vb <- vector_board(yi_obs, 7, 3.25, night_ids = night_intervals(yi_eff))
+expect(isTRUE(all.equal(vb$ubiquity, round(100 * 3 / 5, 1))) && vb$n_night == 5L,
+       "ubiquity is the share of resolved night intervals (field and off season) with the species")
+expect(isTRUE(all.equal(vector_board(yi_obs, 7, 3.25)$ubiquity, round(100 * 4 / 7, 1))),
+       "without night intervals the board keeps the share of all resolved intervals")
+
+# ---- SAMPLING_NOTES: the one source of truth for marks, the modal, PDF and CSV
+expect(identical(names(SAMPLING_NOTES), c("site", "start", "end", "kind", "label", "text", "source_label", "source_url")),
+       "SAMPLING_NOTES has the suite's columns")
+expect(all(nchar(SAMPLING_NOTES$label) <= 40), "every note label is at most 40 characters")
+expect(all(lengths(strsplit(SAMPLING_NOTES$text, "\\s+")) <= 30), "every note is one sentence of at most 30 words")
+expect(!any(grepl("—", c(SAMPLING_NOTES$label, SAMPLING_NOTES$text))), "notes carry no em dash")
+expect(all(SAMPLING_NOTES$kind %in% c("design", "gap", "site", "method")) && all(grepl("^https://", SAMPLING_NOTES$source_url)),
+       "every note has a known kind and a NEON source link")
+expect(all(SAMPLING_NOTES$site %in% c("all", neon_sites$site)), "every note names a bundled site or all")
+puum_lines <- sampling_notes_for("PUUM", 2018:2024)
+expect(sum(puum_lines$kind == "method") == 1L && grepl("July 2022", puum_lines$label[puum_lines$kind == "method"]),
+       "PUUM gets its own July 2022 canister line, not the network's 2024 one")
+mk <- sampling_marks("HARV", data.frame(year = c(2014L, 2016:2024), thin = FALSE))
+expect(nrow(mk$bands) == 1L && mk$bands$year == 2015L && abs(mk$bands$x0 - note_x(as.Date("2015-04-01"))) < 1e-9,
+       "a missing year inside a documented gap gets a band clipped to the gap's dates")
+expect(identical(mk$lines$label, c("1 night per bout from 2018", "CO₂ canisters from 2024")) && isTRUE(all.equal(mk$lines$x, c(2017.5, 2023.5))),
+       "design and method changes inside the years shown are dashed lines at their dates")
+expect(nrow(sampling_marks("HARV", data.frame(year = 2016:2024, thin = c(rep(FALSE, 4), TRUE, rep(FALSE, 4))))$bands) == 1L,
+       "a thin year inside the COVID-19 window gets a band; a normal one does not")
+
+# ---- real-site regressions: RELEASE-2026 values where the old and new numbers differ
+if (identical(MOS_RELEASE$release, "RELEASE-2026") && file.exists("data/sites/CPER.rds")) {
+  real <- function(site) mos_bundle_effort_fields(readRDS(file.path("data/sites", paste0(site, ".rds"))))
+  cper <- real("CPER"); cy18 <- mos_year_index(cper$obs, cper$effort_week, cper$effort); cy18 <- cy18[cy18$year == 2018, ]
+  off18 <- with(cper$effort, sum(effort_days[denominator_ok & season_phase == "off" & year == 2018]) / sum(effort_days[denominator_ok & year == 2018]))
+  expect(abs(off18 - 0.203) < 0.001 && abs(cy18$index - 9.95) < 0.005 && abs(cy18$night_index - 19.38) < 0.005,
+         "CPER 2018: 20.3% of effort off season; pooled 9.95, field-season night 19.38 per 24 trap-hours")
+  osbs <- real("OSBS"); oy <- mos_year_index(osbs$obs, osbs$effort_week, osbs$effort)
+  pool <- function(y) sum(oy$mosquitoes[oy$year %in% y]) / sum(oy$effort_days[oy$year %in% y])
+  ngt <- function(y) 24 * sum(oy$night_catch[oy$year %in% y]) / sum(oy$night_hours[oy$year %in% y])
+  expect(round(pool(2016:2017)) == 471 && round(pool(2018:2019)) == 447 && round(ngt(2016:2017)) == 564 && round(ngt(2018:2019)) == 614,
+         "OSBS 2016-17 against 2018-19: pooled falls 471 to 447 while night rises 564 to 614")
+  abby <- real("ABBY"); ay <- mos_year_index(abby$obs, abby$effort_week, abby$effort); a23 <- ay[ay$year == 2023, ]
+  expect(a23$positives == 22 && a23$pending_positive == 19 && isTRUE(a23$pending_note) && abs(a23$index - 3.40) < 0.005,
+         "ABBY 2023: 19 of 41 positive intervals pending, so the year carries the pending note")
+  onaq <- real("ONAQ"); ny <- mos_year_index(onaq$obs, onaq$effort_week, onaq$effort)
+  expect(isTRUE(ny$thin[ny$year == 2020]) && ny$weeks[ny$year == 2020] == 3L && ny$index[ny$year == 2020] == 0,
+         "ONAQ 2020 (3 weeks, 9% of its usual effort, zero catch) is a thin year")
+  wood <- real("WOOD"); wb <- vector_board(wood$obs, wood$meta$n_occ_attempted, wood$meta$effort_days, night_intervals(wood$effort))
+  wb_all <- vector_board(wood$obs, wood$meta$n_occ_attempted, wood$meta$effort_days)
+  expect(wb$ubiquity[wb$scientificName == "Culex tarsalis"] == 42.0 && wb_all$ubiquity[wb_all$scientificName == "Culex tarsalis"] == 28.6,
+         "WOOD Culex tarsalis: on 42.0% of night intervals, against 28.6% of all intervals")
+  harv <- real("HARV"); h17 <- harv$obs[harv$obs$year == 2017, ]
+  si17 <- site_incidence(h17, n_occ = sum(harv$effort$denominator_ok & harv$effort$year == 2017))
+  expect(si17$T == 484L && length(si17$Y) == 25L && rarefy_incidence(si17$Y, si17$T, 100) == 21.7,
+         "HARV 2017: 25 species over 484 intervals rarefy to 21.7 at 100 intervals")
+  if (file.exists("data/search_index.rds")) {
+    tx <- readRDS("data/search_index.rds")$taxa; ct <- tx[tx$scientificName == "Culex tarsalis" & tx$site %in% c("WOOD", "DCFS"), ]
+    expect(ct$total[ct$site == "WOOD"] > ct$total[ct$site == "DCFS"] && ct$activity_index[ct$site == "DCFS"] > ct$activity_index[ct$site == "WOOD"],
+           "Culex tarsalis: WOOD has the larger total, DCFS the higher index, so the search ranks by the index")
+  }
+}
+
+cat("OK: Mosquito opportunity, zero-catch, expansion, richness, accumulation, season and sampling-note contracts passed.\n")
