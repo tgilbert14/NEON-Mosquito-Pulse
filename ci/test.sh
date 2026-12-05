@@ -10,6 +10,8 @@ node scripts/check_cover.mjs
 
 # The numbers: sampling opportunities, zeros, indexes and the other helpers.
 Rscript --vanilla scripts/test_helpers.R
+# The shared climate method: settings, seasons, the stated driver table.
+Rscript --vanilla scripts/test_climate.R
 
 # Every bundle has the release, schema and provenance the app expects, and
 # manifest.json lists the published files with their checksums and pinned

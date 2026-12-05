@@ -305,4 +305,29 @@ if (identical(MOS_RELEASE$release, "RELEASE-2026") && file.exists("data/sites/CP
   }
 }
 
-cat("OK: Mosquito opportunity, zero-catch, expansion, richness, accumulation, season and sampling-note contracts passed.\n")
+# ---- the site's stated climate driver (R/climate.R) --------------------------
+# The lead driver comes from the site's climate setting through the stated
+# table, never from a search. Thin years are not used.
+source("R/climate.R")
+clim_b <- climate_load("data/climate.rds")
+clim_feed <- readRDS("data/annual_signals.rds")
+clim_feed <- clim_feed[clim_feed$signal == "mosq_activity_night", ]
+clim_y <- clim_feed[clim_feed$site == "SRER" & !clim_feed$thin & is.finite(clim_feed$value), c("year", "value")]
+clim_t <- climate_driver_test(clim_b, "SRER", "mosq_activity", clim_y, explore = c(precip_gs = 0L, temp_summer = 0L), nperm = 300L)
+clim_l <- climate_card_lines(clim_t, "Night activity", "mosquitoes")
+expect(identical(clim_t$setting$setting, "monsoon_desert") &&
+         identical(clim_t$links$driver[clim_t$links$role == "lead"], "precip_monsoon") &&
+         identical(clim_t$links$lag[clim_t$links$role == "lead"], 0L) &&
+         grepl("Expected main driver: July to September rain", clim_l$driver, fixed = TRUE),
+       "Santa Rita's mosquito card must state July to September rain of the same year")
+expect(!any(clim_feed$year[clim_feed$site == "SRER" & clim_feed$thin] %in% as.integer(strsplit(clim_t$links$years[1], ",")[[1]])),
+       "thin years must not enter the driver test")
+expect(!grepl("drives|causes|explains", paste(unlist(clim_l), collapse = " ")),
+       "the card must never say drives, causes or explains")
+expect(all(clim_t$links$tier[clim_t$links$role != "lead"] != "supported"),
+       "a second or explored driver must never read as supported")
+lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
+expect(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
+       "label_positions must put the years of close points on different sides")
+
+cat("OK: Mosquito opportunity, zero-catch, expansion, richness, accumulation, season, sampling-note and climate-driver contracts passed.\n")

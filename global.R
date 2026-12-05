@@ -83,6 +83,18 @@ source("R/site_metadata.R", local = FALSE)
 source("R/mos_bundle_contract.R", local = FALSE)   # season_phase and the split effort_week for v2 bundles
 source("R/mos_helpers.R",   local = FALSE)
 source("R/sampling_notes.R", local = FALSE)
+# Each site's stated climate driver (R/climate.R, the same file in every app of
+# the suite): Daymet seasons, the site's climate setting, and the driver stated
+# for that setting before any test. CLIM_FEED is this app's yearly night
+# activity per site with its thin years marked (scripts/build_annual_signals.R).
+source("R/climate.R", local = FALSE)
+CLIM <- tryCatch(climate_load("data/climate.rds"), error = function(e) NULL)
+CLIM_FEED <- tryCatch({
+  f <- readRDS("data/annual_signals.rds")
+  f[f$signal == "mosq_activity_night", c("site", "year", "value", "effort", "thin", "note"), drop = FALSE]
+}, error = function(e) NULL)
+# The other seasons shown one click away, never on the main card.
+CLIM_EXPLORE <- c(precip_gs = 0L, temp_summer = 0L, precip_spring = 0L)
 source("R/mos_report_pdf.R", local = FALSE)
 
 NEON_DPID <- "DP1.10043.001"   # Mosquitoes sampled from CO2 traps

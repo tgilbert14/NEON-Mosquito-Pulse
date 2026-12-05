@@ -139,6 +139,8 @@ ui <- bslib::page_fillable(
           h2("The seasonal pulse"),
           p("Median mosquito activity for each week of the year across the sampled years. Where a NEON rain gauge shows a summer rain peak, a green band marks that window."),
           span(class = "scope-chip scope-site", bs_icon("geo-alt-fill"), " Showing this site only"))),
+        # the site's stated climate driver, year against year, before the weekly curve
+        uiOutput("climateDriver"),
         card(full_screen = TRUE,
           card_head("activity", "Activity index by week of the year",
             info_pop("Reading the pulse",
