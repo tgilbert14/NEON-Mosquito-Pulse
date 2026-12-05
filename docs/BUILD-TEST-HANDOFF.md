@@ -451,11 +451,18 @@ head.
 ### Refresh loop
 
 The 2026-11-07 run built, validated and published; the November Saturdays
-after it skipped by the calendar, as designed. The candidate on
+after it skipped by the calendar, as designed (run logs: "Saturday 2026-11-14
+is week 2, not week 1", and so on). October's scheduled first-week run
+(2026-10-04) skipped under the old Sunday cron and wall-clock gate that PR #13
+replaced, but October's data were rebuilt by full dispatches on feature
+branches (39186286496, 39729695797) that merged as PRs #14 and #18; the suite
+probe counts only dispatches on `master`. The candidate on
 `automation/mosquito-release-2026` adds a `data_through` column to
 `data/source-receipt.csv` and that file's manifest checksum; no bundle bytes
-change. Verdict: merge it (a person opens the PR). Its manifest line and this
-branch's lines do not overlap.
+change. Verdict: merge it (a person opens the PR). Until it merges, each
+first-week run republishes the same change as a new commit with a "Replacing a
+waiting candidate" warning. Its manifest line and this branch's lines do not
+overlap.
 
 ### Next action
 

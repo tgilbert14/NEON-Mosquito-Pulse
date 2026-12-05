@@ -25,15 +25,22 @@ Last updated 2026-12-04.
   workflow warns, and opens a `neon-release` issue, when NEON lists a release
   newer than the pinned one, and lists NEON issue-log entries dated after the
   pinned release.
-- Calendar gate: October 2026 had no executed build because the old gate read
-  the late wall-clock start of the Sunday cron; PR #13 moved the cron to
-  Saturday 13:17 UTC and judged the scheduled Saturday instead. The 2026-11-07
-  run built, validated and published; the later November Saturdays skipped by
-  design. The next build is due 2026-12-05.
+- Calendar gate: October 2026's scheduled first-week run (2026-10-04) skipped
+  because the old gate read the late wall-clock start of the Sunday cron; PR #13
+  (merged 2026-10-21) moved the cron to Saturday 13:17 UTC and judges the
+  scheduled Saturday instead. October's data were still rebuilt, by full
+  dispatches on feature branches (runs 39186286496 and 39729695797) whose
+  candidates merged as PRs #14 and #18; the suite probe counts only dispatches
+  on `master`, so it reports October as not executed. The 2026-11-07 run built,
+  validated and published; the later November Saturdays skipped by design. The
+  next build is due 2026-12-05.
 - Waiting review branch: `automation/mosquito-release-2026` (2026-11-07, one
   commit ahead of `master`, none behind) changes only `data/source-receipt.csv`
   (a `data_through` column per site) and that file's manifest checksum. No
-  bundle bytes change. It needs a person to open the PR and merge it.
+  bundle bytes change. It needs a person to open the PR and merge it. Until it
+  merges, each first-week run republishes the same change as a new commit and
+  logs a "Replacing a waiting candidate" warning; merge whichever head is
+  waiting.
 - Post-deploy: `scripts/post_deploy_smoke.sh` requires the Pages poster marker
   and a Connect page whose `neon-app-revision` meta matches the md5 of the
   merged `manifest.json`.
