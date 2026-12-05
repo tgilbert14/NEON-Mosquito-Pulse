@@ -24,37 +24,55 @@ species_level_only <- function(d){
 target_only <- function(d){ if (is.null(d) || !nrow(d)) return(d); if ("is_target" %in% names(d)) d[d$is_target %in% TRUE, , drop = FALSE] else d }
 num <- function(x) suppressWarnings(as.numeric(x))
 
+# Resolved night intervals (effort_id), field and off season: the denominator
+# for night ubiquity. From 2018 half of all intervals are daytime, against a
+# third before, so a share of all intervals drops at 2018 for design reasons.
+night_intervals <- function(effort) {
+  if (is.null(effort) || !all(c("effort_id", "nightOrDay") %in% names(effort))) return(NULL)
+  ok <- if ("denominator_ok" %in% names(effort)) effort$denominator_ok %in% TRUE else effort$valid_effort %in% TRUE
+  unique(as.character(effort$effort_id[ok & tolower(as.character(effort$nightOrDay)) %in% "night"]))
+}
+
 # ---------------------------------------------------------------------------
 # vector_board(): one row per mosquito species — the Swarm Board.
 #   index    = whole-trap-scaled count / effort in 24-hour units
-#   ubiquity = % of ATTEMPTED collection occasions where ever caught (a steadier,
-#              less catch-biased axis than the index, though still detection-bound)
+#   ubiquity = % of resolved NIGHT intervals where caught, when night_ids is
+#              given (the app always gives it); otherwise % of all resolved
+#              intervals. A steadier, less catch-biased axis than the index,
+#              though still detection-bound.
 #   female_share = % of sexed individuals that were female (a TRAP signature)
 # n_occ = total collection occasions ATTEMPTED at the site (from the effort/trapping
 # table, INCLUDING zero-catch nights), NOT n_distinct over the catch-only obs — else
 # ubiquity inflates (the suite's "join LEFT, keep the zeros" honesty rule).
 # ---------------------------------------------------------------------------
-vector_board <- function(obs, n_occ = NULL, trap_nights = NULL) {
+vector_board <- function(obs, n_occ = NULL, trap_nights = NULL, night_ids = NULL) {
   sp <- target_only(species_level_only(obs)); if (is.null(sp) || !nrow(sp)) return(NULL)
   sp$.occ <- collection_occasion(sp)   # the sampled interval occasion (occ_id), not sampleID
   tn <- num(trap_nights %||% NA_real_)[1]
   if (!is.finite(tn) || tn <= 0) tn <- max(1, dplyr::n_distinct(sp$.occ))
   n_occ <- max(1L, as.integer(n_occ %||% dplyr::n_distinct(collection_occasion(obs))))
+  night_ids <- if (is.null(night_ids)) NULL else unique(as.character(night_ids))
+  n_night <- length(night_ids)
   sp$.cnt <- num(sp$count)
-  sp %>% dplyr::group_by(.data$scientificName) %>%
+  sp$.night <- sp$.occ %in% night_ids
+  brd <- sp %>% dplyr::group_by(.data$scientificName) %>%
     dplyr::summarise(
       vernacular = mode_chr(.data$vernacularName),
       genus = mode_chr(.data$genus),
       detections = dplyr::n(),
       total = sum(.data$.cnt, na.rm = TRUE),
       n_occ_present = dplyr::n_distinct(.data$.occ),
+      n_night_present = dplyr::n_distinct(.data$.occ[.data$.night]),
       n_traps = dplyr::n_distinct(.data$trapkey),
       female = sum(.data$.cnt[toupper(substr(.data$sex,1,1)) == "F"], na.rm = TRUE),
       male   = sum(.data$.cnt[toupper(substr(.data$sex,1,1)) == "M"], na.rm = TRUE),
-      .groups = "drop") %>%
+      .groups = "drop")
+  brd$ubiquity <- if (is.null(night_ids)) round(100 * brd$n_occ_present / n_occ, 1)
+    else if (n_night > 0) round(100 * brd$n_night_present / n_night, 1) else NA_real_
+  brd$n_night <- if (is.null(night_ids)) NA_integer_ else n_night
+  brd %>%
     dplyr::mutate(
       index = round(.data$total / tn, 3),
-      ubiquity = round(100 * .data$n_occ_present / n_occ, 1),
       female_share = ifelse(.data$female + .data$male > 0, round(100 * .data$female / (.data$female + .data$male)), NA_real_),
       genus = .data$genus %||% sub(" .*", "", .data$scientificName),
       # NEON mosquito data carries no common names, so the scientific name IS the
@@ -289,48 +307,120 @@ species_detail <- function(obs, sci) {
   d <- obs[obs$scientificName == sci & !is.na(obs$scientificName), , drop = FALSE]
   if (!nrow(d)) return(NULL); d
 }
-# Catch per 24 trap-hours by year for one species: every year with effort is
-# kept (a year the species was not caught is a 0, not a gap), the denominator is
-# that year's resolved effort, and years trapped for under half the usual number
-# of weeks are marked partial. Without an effort table it falls back to the raw
-# sum and says so (raw = TRUE).
-catch_by_year <- function(obs, sci, effort_week = NULL, effort = NULL) {
-  d <- species_detail(obs, sci)
-  caught <- if (is.null(d)) data.frame(year = integer(0), mosquitoes = numeric(0)) else {
-    d$.cnt <- num(d$count)
-    d %>% dplyr::group_by(.data$year) %>% dplyr::summarise(mosquitoes = sum(.data$.cnt, na.rm = TRUE), .groups = "drop")
+# ---------------------------------------------------------------------------
+# mos_year_index(): one row per year with resolved effort, for the whole target
+# catch (sci = NULL) or one species. Every year with effort is kept (a year the
+# species was not caught is a 0, not a gap).
+#   index        pooled: whole-trap catch / resolved 24-hour units, day and
+#                night, field and off season (the hero's unit)
+#   night_index  24 x field-season night catch / field-season night trap-hours.
+#                From 2018 a bout drops its second night, so daytime rose from
+#                about 23% to 34% of hours; night-only keeps the eras comparable
+#                (NA when the year has no field-season night effort)
+#   thin         sampled weeks or resolved effort under half the site's median
+#                year; thin_reason says which
+#   pending_note intervals NEON flagged targetTaxaPresent = Y whose catch is
+#                still pending are 20% or more of positive + pending intervals
+# Needs effort_week with the v3 columns and the effort table with season_phase
+# (mos_bundle_effort_fields() adds both to a v2 bundle).
+# ---------------------------------------------------------------------------
+YEAR_THIN_SHARE <- 0.5
+YEAR_PENDING_SHARE <- 0.2
+mos_year_index <- function(obs, effort_week, effort = NULL, sci = NULL) {
+  if (is.null(effort_week) || !nrow(effort_week) || !"effort_days" %in% names(effort_week)) return(NULL)
+  ew <- as.data.frame(effort_week)
+  ew$.eff <- num(ew$effort_days); ew$.eff[!is.finite(ew$.eff)] <- 0
+  has_split <- all(c("night_hours", "pending_positive") %in% names(ew))
+  res <- ew[ew$.eff > 0, , drop = FALSE]
+  if (!nrow(res)) return(NULL)
+  out <- res %>% dplyr::group_by(.data$year) %>%
+    dplyr::summarise(effort_days = sum(.data$.eff), weeks = dplyr::n_distinct(.data$week), .groups = "drop") %>%
+    as.data.frame()
+  out$night_hours <- if (has_split) as.numeric(tapply(num(ew$night_hours), ew$year, sum)[as.character(out$year)]) else NA_real_
+  out$positives <- as.numeric(tapply(num(ew$opportunities) - num(ew$zero_catches), ew$year, sum)[as.character(out$year)])
+  out$pending_positive <- if (has_split) as.numeric(tapply(num(ew$pending_positive), ew$year, sum)[as.character(out$year)]) else NA_real_
+
+  d <- if (is.null(sci)) target_only(obs) else species_detail(obs, sci)
+  if (is.null(d)) d <- data.frame(year = integer(0), count = numeric(0), effort_id = character(0))
+  d$.cnt <- num(d$count)
+  fn_ids <- character(0)
+  if (!is.null(effort) && all(c("effort_id", "season_phase", "nightOrDay") %in% names(effort))) {
+    ok <- (if ("denominator_ok" %in% names(effort)) effort$denominator_ok %in% TRUE else effort$valid_effort %in% TRUE) &
+      effort$season_phase %in% "field" & tolower(as.character(effort$nightOrDay)) %in% "night"
+    fn_ids <- as.character(effort$effort_id[ok])
   }
-  if (is.null(effort_week) || !nrow(effort_week) || !"effort_days" %in% names(effort_week)) {
-    if (!nrow(caught)) return(NULL)
-    caught$mosquitoes <- round(caught$mosquitoes); caught$raw <- TRUE; return(caught)
-  }
-  ew <- effort_week[is.finite(num(effort_week$effort_days)) & num(effort_week$effort_days) > 0, , drop = FALSE]
-  if (!nrow(ew)) return(NULL)
-  yr <- ew %>% dplyr::group_by(.data$year) %>%
-    dplyr::summarise(effort_days = sum(num(.data$effort_days)), weeks = dplyr::n_distinct(.data$week), .groups = "drop")
-  out <- dplyr::left_join(yr, caught, by = "year")
+  d$.night <- if ("effort_id" %in% names(d)) as.character(d$effort_id) %in% fn_ids else rep(FALSE, nrow(d))
+  caught <- if (nrow(d)) d %>% dplyr::group_by(.data$year) %>%
+      dplyr::summarise(mosquitoes = sum(.data$.cnt, na.rm = TRUE), night_catch = sum(.data$.cnt[.data$.night], na.rm = TRUE), .groups = "drop")
+    else data.frame(year = integer(0), mosquitoes = numeric(0), night_catch = numeric(0))
+  out <- dplyr::left_join(out, as.data.frame(caught), by = "year")
   out$mosquitoes[is.na(out$mosquitoes)] <- 0
-  out$index <- round(out$mosquitoes / out$effort_days, 2)
-  out$mosquitoes <- round(out$mosquitoes)
-  out$partial <- out$weeks < 0.5 * stats::median(out$weeks)
+  out$night_catch[is.na(out$night_catch)] <- 0
+  out$index <- out$mosquitoes / out$effort_days
+  night_ok <- has_split && length(fn_ids) > 0
+  out$night_index <- if (night_ok) ifelse(is.finite(out$night_hours) & out$night_hours > 0, 24 * out$night_catch / out$night_hours, NA_real_) else NA_real_
+
+  med_w <- stats::median(out$weeks); med_e <- stats::median(out$effort_days)
+  thin_w <- out$weeks < YEAR_THIN_SHARE * med_w
+  thin_e <- out$effort_days < YEAR_THIN_SHARE * med_e
+  out$thin <- thin_w | thin_e
+  out$thin_reason <- ifelse(thin_w & thin_e,
+      sprintf("trapped %d weeks with %s effort units, against a usual %s weeks and %s units", out$weeks,
+              fmt_num1(out$effort_days), fmt_num1(med_w), fmt_num1(med_e)),
+    ifelse(thin_w, sprintf("trapped %d weeks, against a usual %s", out$weeks, fmt_num1(med_w)),
+    ifelse(thin_e, sprintf("%s effort units, against a usual %s", fmt_num1(out$effort_days), fmt_num1(med_e)), "")))
+  den <- out$positives + out$pending_positive
+  out$pending_share <- ifelse(is.finite(den) & den > 0, out$pending_positive / den, NA_real_)
+  out$pending_note <- out$pending_share >= YEAR_PENDING_SHARE & out$pending_positive > 0
+  out$pending_note[is.na(out$pending_note)] <- FALSE
   out$era <- NA_character_
   if (!is.null(effort) && all(c("year", "protocol_era") %in% names(effort))) {
     v <- effort[effort$valid_effort %in% TRUE, , drop = FALSE]
     era <- tapply(v$protocol_era, v$year, mode_chr)
     out$era <- unname(era[as.character(out$year)])
   }
-  out$raw <- FALSE
   out[order(out$year), , drop = FALSE]
 }
+fmt_num1 <- function(x) { x <- as.numeric(x); ifelse(abs(x - round(x)) < 0.05, format(round(x), big.mark = ",", trim = TRUE), formatC(x, format = "f", digits = 1)) }
+# The note a year carries when its pending share reaches YEAR_PENDING_SHARE.
+pending_note_text <- function(n) sprintf("%s positive sample%s from this year %s still awaiting identification; this year's index is likely low.",
+  format(n, big.mark = ","), ifelse(n == 1, "", "s"), ifelse(n == 1, "is", "are"))
 
-# every species caught at one grid (plotID) — powers the map click panel + CSV
-grid_species <- function(obs, plotid) {
+# Catch per 24 trap-hours by year for one species, for the yearly chart: the
+# field-season night index (the bars) and the pooled index (the diamonds), with
+# the year's effort, thin flag and pending note. Without an effort table it falls
+# back to the raw sum and says so (raw = TRUE).
+catch_by_year <- function(obs, sci, effort_week = NULL, effort = NULL) {
+  if (is.null(effort_week) || !nrow(effort_week) || !"effort_days" %in% names(effort_week)) {
+    d <- species_detail(obs, sci); if (is.null(d)) return(NULL)
+    d$.cnt <- num(d$count)
+    caught <- d %>% dplyr::group_by(.data$year) %>% dplyr::summarise(mosquitoes = round(sum(.data$.cnt, na.rm = TRUE)), .groups = "drop")
+    caught$raw <- TRUE; return(caught)
+  }
+  out <- mos_year_index(obs, effort_week, effort, sci); if (is.null(out)) return(NULL)
+  out$index <- round(out$index, 2)
+  out$night_index <- round(out$night_index, 2)
+  out$mosquitoes <- round(out$mosquitoes)
+  out$night_catch <- round(out$night_catch)
+  out$raw <- FALSE
+  out
+}
+
+# every species caught at one grid (plotID) — powers the map click panel + CSV.
+# With the traps table, each row also carries the grid's resolved effort and the
+# species' catch per 24 trap-hours there, so the count never travels alone.
+grid_species <- function(obs, plotid, traps = NULL) {
   sp <- target_only(species_level_only(obs)); sp <- sp[!is.na(sp$plotID) & sp$plotID == plotid, , drop = FALSE]
   if (!nrow(sp)) return(NULL)
   sp$.cnt <- num(sp$count)
+  eff <- if (!is.null(traps) && all(c("plotID", "effort_days") %in% names(traps)))
+    sum(num(traps$effort_days[traps$plotID %in% plotid]), na.rm = TRUE) else NA_real_
   sp %>% dplyr::group_by(.data$scientificName) %>%
     dplyr::summarise(vernacular = mode_chr(.data$vernacularName), genus = mode_chr(.data$genus),
-                     detections = dplyr::n(), mosquitoes = round(sum(.data$.cnt, na.rm = TRUE)), .groups = "drop") %>%
+                     detections = dplyr::n(), .tot = sum(.data$.cnt, na.rm = TRUE), .groups = "drop") %>%
+    dplyr::mutate(mosquitoes = round(.data$.tot), effort_days = round(eff, 2),
+                  per_24h = ifelse(is.finite(eff) & eff > 0, round(.data$.tot / eff, 3), NA_real_)) %>%
+    dplyr::select(-".tot") %>%
     dplyr::arrange(dplyr::desc(.data$mosquitoes), dplyr::desc(.data$detections))
 }
 # per-grid summary for the map: richness + activity per 24 trap-hours
@@ -462,11 +552,11 @@ mos_codebook <- function() {
                "sex","count","is_target","nightOrDay","trapHours","proportionIdentified","expansionFactor",
                "targetTaxaPresent","sampleCondition","identificationQualifier","nativeStatusCode",
                "index","ubiquity","female_share","effort_days","mos_per_24h","culex_share","S_obs","chao2","coverage","S_rare",
-               "coarse_share","top_share","denominator_ok","unavailable_days"),
+               "coarse_share","top_share","denominator_ok","unavailable_days","season_phase"),
     units = c("","","","","","","","year","date","F/M/U","# mosquitoes (est.)","logical","night/day","hours","0-1","x",
-              "Y/N","category","qualifier","code","per 24 trap-hours","% of occasions","% of sexed","24-hour units",
+              "Y/N","category","qualifier","code","per 24 trap-hours","% of night intervals","% of sexed","24-hour units",
               "per 24 trap-hours","% of catch","# species","# species","0-1","# species",
-              "0-1","% of catch","logical","24-hour units"),
+              "0-1","% of catch","logical","24-hour units","field/off"),
     description = c(
       "Accepted scientific (Latin) name of the mosquito species.",
       "Common name where one exists.",
@@ -489,7 +579,7 @@ mos_codebook <- function() {
       "Identification qualifier (e.g. cf., near); flags an uncertain ID. Excluded from richness, kept in the index.",
       "Native / introduced status code.",
       "Activity index = whole-trap-scaled count / (sum trapHours/24). A within-site index of host-seeking activity, NOT a population.",
-      "% of collection occasions (sampled intervals) where the species was ever caught. Less catch-biased than the index, still detection-bound.",
+      "% of resolved night intervals (night trap intervals with a known catch) on which the species was caught. Night only, because from 2018 half of all intervals are daytime against a third before. Less catch-biased than the index, still detection-bound.",
       "% of sexed individuals that were female. A CO2-trap method signature (traps select females), not a population sex ratio.",
       "Resolved effort in 24-hour units = sum(trapHours)/24 over sampled intervals whose catch is known (a catch or NEON's no-target-taxa flag); the index denominator. Intervals with pending or unknown catch are counted separately and left out.",
       "Site activity index = total whole-trap-scaled catch / resolved effort in 24-hour units.",
@@ -501,19 +591,27 @@ mos_codebook <- function() {
       "Share of the site's whole-trap catch identified only to genus or family: counted in the site index, left out of species richness and the species charts.",
       "Share of the site's whole-trap catch from its single largest collection record (one sample can dominate after subsample expansion).",
       "Effort table: TRUE when a sampled interval's catch is known (target catch, or NEON flagged no target taxa); only these intervals enter rate denominators.",
-      "Effort table: 24-hour units of sampled effort whose catch is pending, held or unknown; disclosed, left out of rates."),
+      "Effort table: 24-hour units of sampled effort whose catch is pending, held or unknown; disclosed, left out of rates.",
+      "off = the record's bout set night traps only, at 3 or fewer plots, at a core site (NEON's weekly off-season trapping); field otherwise. The yearly bars use field-season night intervals only."),
     stringsAsFactors = FALSE)
 
   # Columns that appear ONLY in the per-grid species CSV (map click) and the
   # Across-the-continent cross-site CSV — documented here so every download is
   # self-describing.
   grid <- data.frame(
-    column = c("vernacular","detections","mosquitoes"),
-    units  = c("", "# sampled intervals", "# mosquitoes (est.)"),
+    column = c("vernacular","detections","mosquitoes","per_24h","activity_index","total","n_night_intervals","year_min","year_max"),
+    units  = c("", "# sampled intervals", "# mosquitoes (est.)", "per 24 trap-hours", "per 24 trap-hours", "# mosquitoes (est.)",
+               "# night intervals", "year", "year"),
     description = c(
       "Grid CSV: common name where one exists (same as vernacularName; named `vernacular` in the per-grid export).",
       "Grid CSV: number of collection occasions (sampled intervals) at this grid where the species was caught.",
-      "Grid CSV / yearly chart: ESTIMATED whole-trap-scaled mosquito count summed for the species (same scaling as `count`). The yearly chart divides it by that year's resolved effort."),
+      "Grid CSV / yearly chart: ESTIMATED whole-trap-scaled mosquito count summed for the species (same scaling as `count`). It grows with effort; per_24h divides it by the grid's resolved effort (effort_days).",
+      "Grid CSV: the species' catch at this grid divided by the grid's resolved effort in 24-hour units, all years pooled.",
+      "Species search CSV: the species' whole-trap catch at the site per 24 trap-hours of resolved effort, all years pooled; the column the table is ranked by.",
+      "Species search CSV: ESTIMATED whole-trap catch of the species at the site, all years. It grows with effort, so read it beside effort_days and rank by activity_index.",
+      "Species search CSV: resolved night intervals at the site, the denominator of ubiquity.",
+      "Species search CSV: first year the species was caught at the site.",
+      "Species search CSV: last year the species was caught at the site."),
     stringsAsFactors = FALSE)
 
   cross <- data.frame(
@@ -521,7 +619,7 @@ mos_codebook <- function() {
                "has_gauge","effort_days","collections","mos_per_24h","taxa","t_used","hill_q1","hill_q2","mean_ubiquity","pct_culex",
                "top_taxon","top_genus"),
     units  = c("code","","","","°C","°C","mm","mm","logical","24-hour units","# occasions","per 24 trap-hours","# species","# occasions",
-               "effective # species","effective # species","% of occasions","% of catch","",""),
+               "effective # species","effective # species","% of night intervals","% of catch","",""),
     description = c(
       "Cross-site CSV: NEON 4-letter site code.",
       "Cross-site CSV: site name.",
@@ -539,7 +637,7 @@ mos_codebook <- function() {
       "Cross-site CSV: the common occasion count that S_rare was rarefied DOWN to (the min across compared sites).",
       "Cross-site CSV: Hill number q=1 (exp Shannon): effective species count from incidence frequencies (share of sampled intervals), not catch size.",
       "Cross-site CSV: Hill number q=2 (inverse Simpson) on incidence frequencies: effective species count, the most frequently caught species emphasised.",
-      "Cross-site CSV: mean ubiquity across the site's species (% of occasions present, averaged).",
+      "Cross-site CSV: mean ubiquity across the site's species (% of resolved night intervals present, averaged). Night only, so sites that began before 2018 are not lifted by their smaller day share.",
       "Cross-site CSV: Culex share of the site's whole-trap catch (same as culex_share); no pathogen or health-risk inference.",
       "Cross-site CSV: the most-active species at the site.",
       "Cross-site CSV: the most-active genus at the site."),
