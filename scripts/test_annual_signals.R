@@ -20,9 +20,13 @@ a <- readRDS(path)
 # 8. The same bundles give an identical object.
 rebuilt <- commandArgs(trailingOnly = TRUE)[1]
 if (!is.na(rebuilt) && nzchar(rebuilt)) {
-  if (!identical(a, readRDS(rebuilt)))
+  b <- readRDS(rebuilt)
+  if (!identical(a, b)) {
+    what <- tryCatch(all.equal(a, b, tolerance = 0), error = function(e) conditionMessage(e))
+    message("Differences from the rebuild:\n  ", paste(utils::head(as.character(what), 6), collapse = "\n  "))
     fail(path, " is not what the committed bundles give. Run Rscript --vanilla scripts/build_annual_signals.R ",
          "and commit data/annual_signals.rds.")
+  }
 }
 
 # 1. A plain data frame with exactly these columns, in order, of these types.
@@ -69,6 +73,8 @@ if (!all(grepl("^species per [0-9]+ trap intervals$", a$unit[a$signal == "mosq_r
 
 # 6. effort finite and not negative.
 if (any(!is.finite(a$effort)) || any(a$effort < 0)) fail("effort not finite or negative")
+# value and effort are stored at 6 decimals, so a rebuild on another platform is identical
+if (any(abs(v - round(v, 6)) > 0) || any(abs(a$effort - round(a$effort, 6)) > 0)) fail("value or effort not rounded to 6 decimals")
 
 # 7. The contract attributes, and nothing that changes from run to run.
 want <- c("names", "class", "row.names", "contract", "product", "release", "data_through", "thin_rule", "signals")

@@ -248,7 +248,10 @@ if (inherits(annual,"error") || !is.data.frame(annual) || !identical(names(annua
   yo <- do.call(rbind, annual_oracle)
   if (nrow(annual) != 4L * nrow(yo)) note("annual_signals rows differ from the site-years with resolved effort")
   pick <- function(sig) { a <- annual[annual$signal == sig,,drop=FALSE]; a[match(paste(yo$site, yo$year), paste(a$site, a$year)),,drop=FALSE] }
-  same <- function(x, y) isTRUE(all.equal(as.numeric(x), as.numeric(y), tolerance = 1e-9))
+  # the feed rounds value and effort to 6 decimals (so a rebuild on another
+  # platform is identical); compare at that precision, NA where NA
+  same <- function(x, y) { x <- as.numeric(x); y <- as.numeric(y)
+    identical(is.na(x), is.na(y)) && all(abs(x - y) <= 1e-6 * pmax(1, abs(y)), na.rm = TRUE) }
   an <- pick("mosq_activity_night"); ap <- pick("mosq_activity_pooled"); ac <- pick("mosq_culex_share"); ar <- pick("mosq_richness_rare")
   if (anyNA(an$site) || anyNA(ap$site) || anyNA(ac$site) || anyNA(ar$site)) note("annual_signals misses an oracle site-year") else {
     if (!same(ap$value, yo$pooled) || !same(ap$effort, yo$eff)) note("annual_signals pooled activity differs from the oracle")

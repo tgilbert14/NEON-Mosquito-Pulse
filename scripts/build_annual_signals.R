@@ -27,7 +27,11 @@
 # The file meets the suite feed contract neon-annual-signals-v1: a plain data
 # frame with the columns above in that order, attributes contract, product,
 # release, data_through, thin_rule and signals, and nothing that changes from
-# run to run, so the same bundles always give an identical() object.
+# run to run, so the same bundles always give an identical() object. value and
+# effort are rounded to 6 decimals before anything reads them: sums of doubles
+# differ in the last bits between platforms (R accumulates in long double, which
+# is 80-bit on x86_64 Linux and 64-bit on Apple silicon), and the rounding keeps
+# a Linux rebuild identical to a file built on a Mac.
 # Run: Rscript --vanilla scripts/build_annual_signals.R [output.rds]
 # (default data/annual_signals.rds; ci/test.sh rebuilds into a temporary file
 # and requires it to be identical to the committed one)
@@ -64,14 +68,14 @@ for (f in files) {
                                           as.integer(yt$pending_positive), as.integer(yt$positives + yt$pending_positive)), "")
 
   # pooled activity and Culex share: all resolved intervals
-  eff <- yt$effort_days; med_e <- stats::median(eff)
+  eff <- round(yt$effort_days, 6); med_e <- stats::median(eff)
   tn_pool <- thin_note(yt$weeks, med_w, eff, med_e, "effort")
   pooled <- data.frame(site = site, year = yt$year, signal = "mosq_activity_pooled", value = yt$index,
     unit = "mosquitoes per 24 trap-hours, day and night", effort = eff, effort_unit = "24 trap-hours",
     thin = nzchar(tn_pool), note = join_notes(tn_pool, pend), stringsAsFactors = FALSE)
 
   # night activity: field-season night intervals; its own effort decides thin
-  ne <- yt$night_hours / 24; ne[!is.finite(ne)] <- 0
+  ne <- round(yt$night_hours / 24, 6); ne[!is.finite(ne)] <- 0
   med_ne <- stats::median(ne[ne > 0])
   tn_night <- ifelse(ne > 0, thin_note(yt$weeks, med_w, ne, med_ne, "night effort"), "no field-season night trapping")
   night <- data.frame(site = site, year = yt$year, signal = "mosq_activity_night", value = yt$night_index,
@@ -107,7 +111,7 @@ for (f in files) {
 
 out <- as.data.frame(dplyr::bind_rows(rows), stringsAsFactors = FALSE)
 out <- data.frame(site = as.character(out$site), year = as.integer(out$year), signal = as.character(out$signal),
-                  value = as.numeric(out$value), unit = as.character(out$unit), effort = as.numeric(out$effort),
+                  value = round(as.numeric(out$value), 6), unit = as.character(out$unit), effort = round(as.numeric(out$effort), 6),
                   effort_unit = as.character(out$effort_unit), thin = as.logical(out$thin), note = as.character(out$note),
                   stringsAsFactors = FALSE)
 out$note[is.na(out$note)] <- ""
