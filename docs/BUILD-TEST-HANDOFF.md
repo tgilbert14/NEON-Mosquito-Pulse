@@ -392,7 +392,8 @@ Prove the app works on desktop and phone, fix what was broken, simplify, and
 polish copy, number formats and the phone layout; rewrite the README with a
 walkthrough and screenshots. Branch `polish/2026-12-cleanup` from `master`
 `2880c0c`. No statistic, estimator, QC rule, schema or bundle changed; the
-one workflow change pins `shiny` where `manifest.json` is written.
+one workflow change makes every `setup-r` step resolve R packages from the
+dated snapshot only.
 
 ### Commits
 
@@ -422,9 +423,16 @@ one workflow change pins `shiny` where `manifest.json` is written.
   number-only right alignment in the search tables.
 - `836032b`, `9bee32a` README, `assets/` screenshots, `.gitignore`.
 - `1d1632d` the October refresh note corrected (below).
-- `e13d9d1` `shiny@1.14.0` pinned in `ci.yml` and the refresh validator, both
-  cache keys rolled (see Manifest).
-- The last commit promotes the validated manifest and updates these notes.
+- `e13d9d1` first fix: `shiny@1.14.0` pinned in `ci.yml` and the refresh
+  validator. Superseded by `754d202`.
+- `3ea9c54` manifest promoted from CI run `47457839972` (see Manifest).
+- `695f0d3` notes; `8fa1afb` (the lead) MIT license and a README License
+  section.
+- `754d202` the suite fix: `cran:` set to the 2026-07-15 snapshot on every
+  `setup-r` step (`ci.yml`, the refresh producer and validator), the shiny pin
+  removed, all three dependency cache keys rolled.
+- `c89859c` manifest promoted byte for byte from CI run `47462427345`.
+- The last commit updates these notes.
 
 ### Evidence (local, R 4.5.2 on macOS, port 7419, 2026-12-04)
 
@@ -450,17 +458,24 @@ one workflow change pins `shiny` where `manifest.json` is written.
 ### Manifest
 
 Local R differs from the pinned runtime, so `manifest.json` is not written
-here; it is promoted from the validated `mosquito-manifest-<head>` artifact.
-The first PR run (`47455362483`) passed every test but its artifact moved
-`shiny` from 1.14.0 to 1.15.0 and added `watcher` 0.2.0: `ci.yml` and the
-refresh validator installed bare `shiny`, which resolved to CRAN's 1.15.0
-(published 2026-11-20) from source. That artifact was not promoted.
-`e13d9d1` pins `shiny@1.14.0` in both lists and rolls both cache keys, as
-PR #10 did for `bslib`. The artifact of run `47457839972` was compared
-package by package with the committed manifest before promotion: same 91
-package versions, terra 1.8-50, no neonUtilities; it differs in the five
-edited files' checksums and in `glue`'s `Built` line (Posit's snapshot
-rebuilt that binary on 2026-12-01).
+here; it is promoted from the validated `mosquito-manifest-<head>` artifact
+that `ci.yml` uploads after every test passes.
+
+- Run `47455362483` passed every test, but its artifact moved `shiny` from
+  1.14.0 to 1.15.0 and added `watcher` 0.2.0: `setup-r` listed a live CRAN
+  mirror beside the dated snapshot, and pak took CRAN's newest `shiny`
+  (published 2026-11-20). That artifact was not promoted.
+- A first fix pinned `shiny@1.14.0` (`e13d9d1`). Its artifact (run
+  `47457839972`) kept the same 91 package versions, terra 1.8-50 and no
+  neonUtilities, and changed the five edited files' checksums and `glue`'s
+  `Built` line (Posit rebuilt that binary in the snapshot on 2026-12-01). It
+  was promoted in `3ea9c54`.
+- Following the suite ruling, `754d202` replaced the pin with `cran:` set to
+  the snapshot on every `setup-r` step. Its run (`47462427345`) passed every
+  test. Its artifact has the same 91 package versions and checksums and
+  differs from `3ea9c54` only in pak's install metadata for plotly 4.12.0
+  (`RemotePkgRef`, `RemotePkgPlatform`, `RemoteEtag`, `RemotePackaged`), so it
+  was promoted byte for byte in `c89859c`.
 
 ### Refresh loop
 
@@ -474,7 +489,7 @@ probe counts only dispatches on `master`. The candidate on
 `automation/mosquito-release-2026` adds a `data_through` column to
 `data/source-receipt.csv` and that file's manifest checksum; no bundle bytes
 change. Verdict: rebuild first. Its manifest records `glue`'s old binary build
-and predates the shiny pin, so its CI cannot pass now. A first-week run on
+and predates the snapshot fix, so its CI cannot pass now. A first-week run on
 `master` before this branch merges republishes the receipt change with shiny
 1.15.0 and `watcher` in the manifest, and the publisher labels a
 manifest-only change "Provenance only" with no issue: do not merge that one.
