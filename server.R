@@ -153,7 +153,8 @@ server <- function(input, output, session) {
   go_cell <- function(site) sprintf(
     "<a href='#' class='search-go' onclick=\"smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;\">\U0001F99F Go to site &rarr;</a>",
     htmltools::htmlEscape(js_str(paste0(site, " · loading…")), attribute = TRUE), htmltools::htmlEscape(js_str(site), attribute = TRUE))
-  dt_opts <- list(pageLength = 12, dom = "tip", scrollX = TRUE, columnDefs = list(list(className = "dt-body-right", targets = "_all")))
+  # both tables put Site and Name first and four number columns after them
+  dt_opts <- list(pageLength = 12, dom = "tip", scrollX = TRUE, columnDefs = list(list(className = "dt-body-right", targets = 2:5)))
 
   # populate the taxon autocomplete from the index, Culex flagged
   observe({
@@ -190,7 +191,8 @@ server <- function(input, output, session) {
       ` ` = vapply(d$site, go_cell, character(1)),
       check.names = FALSE, stringsAsFactors = FALSE)
     DT::datatable(out, escape = -which(names(out) == " "), rownames = FALSE, selection = "none", options = dt_opts) %>%
-      DT::formatRound("Activity index (per 24 trap-hours)", 2) %>% DT::formatRound("Total caught", 0)
+      DT::formatRound("Activity index (per 24 trap-hours)", 2) %>% DT::formatRound("Ubiquity (%)", 1) %>%
+      DT::formatRound("Total caught", 0)
   })
 
   searchThreshRows <- reactive({
@@ -221,7 +223,8 @@ server <- function(input, output, session) {
       ` ` = vapply(s$site, go_cell, character(1)),
       check.names = FALSE, stringsAsFactors = FALSE)
     DT::datatable(out, escape = -which(names(out) == " "), rownames = FALSE, selection = "none", options = dt_opts) %>%
-      DT::formatRound("Activity index (per 24 trap-hours)", 2) %>% DT::formatRound("Effort (24-hour units)", 0)
+      DT::formatRound("Culex share (%)", 1) %>% DT::formatRound("Activity index (per 24 trap-hours)", 2) %>%
+      DT::formatRound("Effort (24-hour units)", 0)
   })
 
   # ---- hero ----

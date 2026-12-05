@@ -104,7 +104,9 @@ body {
 [data-bs-theme="dark"] .form-select,
 [data-bs-theme="dark"] .selectize-input,
 [data-bs-theme="dark"] .selectize-dropdown { background: #19132b !important; color: var(--ink); border-color: var(--line); }
-[data-bs-theme="dark"] .deck-foot code { color: var(--lime); background: #251d40; }
+
+/* climate tab: a select beside two radio groups lines up on the labels */
+.tab-head .sizelab-controls { align-items: baseline; }
 
 /* ---- site picker / overview insight list --------------------------------- */
 .insight-list { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 11px; }

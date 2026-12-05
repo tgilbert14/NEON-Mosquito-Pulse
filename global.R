@@ -25,6 +25,11 @@ suppressPackageStartupMessages({
 # choices stay exactly as they are and any non-CARTO provider passes straight
 # through. Without the key it falls back to Esri's keyless grey canvas — clean,
 # but content-free past z16 at rural sites, so the cap keeps the zoom honest.
+# The site map's Esri layers keep leaflet-providers' credits word for word,
+# minus the dash after "Tiles (c) Esri".
+ESRI_CREDITS <- c(
+  Esri.WorldTopoMap = "Tiles &copy; Esri, sources: Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community",
+  Esri.WorldImagery = "Tiles &copy; Esri, sources: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community")
 add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
   variant <- switch(basemap,
     "light_all" = ,
@@ -32,9 +37,11 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
     "dark_all" = ,
     "CartoDB.DarkMatter" = "dark_all",
     NULL)
-  if (is.null(variant))
-    return(leaflet::addProviderTiles(map, basemap,
-      options = leaflet::providerTileOptions(noWrap = noWrap)))
+  if (is.null(variant)) {
+    opts <- leaflet::providerTileOptions(noWrap = noWrap)
+    if (basemap %in% names(ESRI_CREDITS)) opts$attribution <- ESRI_CREDITS[[basemap]]
+    return(leaflet::addProviderTiles(map, basemap, options = opts))
+  }
   key <- Sys.getenv("CARTO_BASEMAP_KEY", "")
   if (nzchar(key)) {
     leaflet::addTiles(map,
