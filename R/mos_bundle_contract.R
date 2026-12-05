@@ -71,6 +71,89 @@ mos_sampling_occurred <- function(x) {
   is.na(value) | unname(MOS_SAMPLING_CODES[value]) %in% TRUE
 }
 
+# Core sites, where NEON keeps trapping outside the field season (TOS Protocol
+# NEON.DOC.014049vN, Appendix E, Tables 8 and 9). Table 1 of the same protocol:
+# an off-season bout is weekly, one night (about 16 hours) at 3 plots; a
+# field-season bout is about 24 hours at 10 plots, every 14 days at a core site
+# and monthly at a gradient site. The release carries no season or site-type field.
+MOS_CORE_SITES <- c("HARV", "SCBI", "OSBS", "GUAN", "UNDE", "KONZ", "ORNL", "TALL", "WOOD", "CPER",
+                    "CLBJ", "YELL", "NIWO", "SRER", "ONAQ", "WREF", "SJER", "PUUM", "TOOL", "BONA")
+
+# season_phase for every effort row. "off" when the site is a core site, the
+# event traps at 3 or fewer plots (counted over all of the event's rows, sampled
+# or not, so a field bout with missed plots stays a field bout) and every
+# sampled interval of the event is a night interval; "field" otherwise. This is
+# a proxy for NEON's off-season design: a small field bout that set 3 or fewer
+# night traps also reads as off season.
+mos_season_phase <- function(effort) {
+  n <- nrow(effort)
+  out <- rep("field", n)
+  if (!n) return(out)
+  event <- mos_chr(effort$eventID)
+  key <- paste(effort$site, ifelse(is.na(event), "<no-event>", event), sep = "␟")
+  plots <- tapply(mos_chr(effort$plotID), key, function(p) length(unique(p[!is.na(p)])))
+  sampled <- effort$valid_effort %in% TRUE
+  night_only <- tapply(!sampled | tolower(mos_chr(effort$nightOrDay)) %in% "night", key, all)
+  off <- effort$site %in% MOS_CORE_SITES & !is.na(event) & plots[key] <= 3L & night_only[key]
+  out[off %in% TRUE] <- "off"
+  out
+}
+
+# Weekly effort table: every column a rate needs, on resolved intervals only.
+# night_* and day_* are field-season intervals; off_* are off-season intervals
+# (all night by definition). Hours and whole-trap catch sum per (year, week);
+# an interval with a missing nightOrDay stays in effort_days and nowhere else.
+# pending_positive counts sampled intervals NEON flagged targetTaxaPresent = Y
+# whose catch is not yet resolved: known positives missing from the numerator.
+mos_effort_week <- function(effort) {
+  if (!"season_phase" %in% names(effort)) effort$season_phase <- mos_season_phase(effort)
+  valid <- effort[effort$valid_effort %in% TRUE, , drop = FALSE]
+  phase <- valid$season_phase
+  nod <- tolower(mos_chr(valid$nightOrDay))
+  resolved <- valid$denominator_ok %in% TRUE
+  field <- phase %in% "field"
+  hours <- as.numeric(valid$trapHours)
+  catch <- as.numeric(valid$target_count)
+  pick <- function(keep, x) ifelse(keep, x, 0)
+  valid$.night_h <- pick(resolved & field & nod %in% "night", hours)
+  valid$.night_c <- pick(resolved & field & nod %in% "night", catch)
+  valid$.day_h <- pick(resolved & field & nod %in% "day", hours)
+  valid$.day_c <- pick(resolved & field & nod %in% "day", catch)
+  valid$.off_h <- pick(resolved & !field, hours)
+  valid$.off_c <- pick(resolved & !field, catch)
+  valid$.pending_y <- !resolved & toupper(substr(mos_chr(valid$targetTaxaPresent), 1L, 1L)) %in% "Y"
+  valid |>
+    dplyr::group_by(.data$year, .data$week) |>
+    dplyr::summarise(opportunities = sum(.data$denominator_ok),
+                     zero_catches = sum(.data$zero_catch),
+                     unavailable_days = sum(.data$unavailable_days),
+                     effort_days = sum(.data$effort_days[.data$denominator_ok]),
+                     night_hours = sum(.data$.night_h), night_catch = sum(.data$.night_c),
+                     day_hours = sum(.data$.day_h), day_catch = sum(.data$.day_c),
+                     off_hours = sum(.data$.off_h), off_catch = sum(.data$.off_c),
+                     pending_positive = sum(.data$.pending_y), .groups = "drop")
+}
+
+MOS_EFFORT_WEEK_V3 <- c("night_hours", "night_catch", "day_hours", "day_catch",
+                        "off_hours", "off_catch", "pending_positive")
+
+# Schema v2 bundles (RELEASE-2026 as first built) lack season_phase and the
+# split effort_week columns. Derive them from the bundle's own effort table with
+# the producer's functions, so the app reads one rule whichever schema is loaded.
+# Existing columns are kept exactly as bundled.
+mos_bundle_effort_fields <- function(b) {
+  if (is.null(b) || is.null(b$effort) || !nrow(b$effort)) return(b)
+  if (!"season_phase" %in% names(b$effort)) b$effort$season_phase <- mos_season_phase(b$effort)
+  ew <- b$effort_week
+  if (!is.null(ew) && !all(MOS_EFFORT_WEEK_V3 %in% names(ew))) {
+    add <- mos_effort_week(b$effort)[, c("year", "week", MOS_EFFORT_WEEK_V3)]
+    ew <- dplyr::left_join(ew[, setdiff(names(ew), MOS_EFFORT_WEEK_V3), drop = FALSE], add, by = c("year", "week"))
+    for (k in MOS_EFFORT_WEEK_V3) ew[[k]][is.na(ew[[k]])] <- 0L
+    b$effort_week <- tibble::as_tibble(ew)
+  }
+  b
+}
+
 # Stable row order for a bundle table: the given key columns first, then every
 # remaining column, so the same release always serialises to the same bytes.
 mos_canonical_order <- function(d, keys) {
@@ -144,6 +227,9 @@ mos_build_effort <- function(trapping, site) {
     catchCupStatus = mos_chr(mos_col(trapping, "catchCupStatus")),
     CO2Status = mos_chr(mos_col(trapping, "CO2Status", NA_character_)),
     dryIceStatus = mos_chr(mos_col(trapping, "dryIceStatus", NA_character_)),
+    # Bait type (dry ice or CO2 canister; User Guide vH section 3.3), so each
+    # site's canister switch can be read from the data rather than one network date.
+    trapType = mos_chr(mos_col(trapping, "trapType", NA_character_)),
     lat = mos_num(mos_col(trapping, "decimalLatitude", NA_real_)),
     lng = mos_num(mos_col(trapping, "decimalLongitude", NA_real_)),
     nlcdClass = mos_chr(mos_col(trapping, "nlcdClass")),
@@ -266,15 +352,11 @@ mos_build_bundle <- function(raw, site, release = MOS_RELEASE$release) {
   # effort table, are counted in meta, and are disclosed in the app.
   effort$denominator_ok <- effort$valid_effort & effort$outcome_status %in% c("positive_catch", "zero_catch")
   effort$unavailable_days <- ifelse(effort$valid_effort & !effort$denominator_ok, effort$effort_days, 0)
+  effort$season_phase <- mos_season_phase(effort)
 
   valid <- effort[effort$valid_effort, , drop = FALSE]
   resolved <- valid[valid$denominator_ok, , drop = FALSE]
-  effort_week <- valid |>
-    dplyr::group_by(.data$year, .data$week) |>
-    dplyr::summarise(opportunities = sum(.data$denominator_ok),
-                     zero_catches = sum(.data$zero_catch),
-                     unavailable_days = sum(.data$unavailable_days),
-                     effort_days = sum(.data$effort_days[.data$denominator_ok]), .groups = "drop")
+  effort_week <- mos_effort_week(effort)
   traps <- valid |>
     dplyr::group_by(.data$plotID) |>
     dplyr::summarise(trapID = dplyr::first(.data$trapID), nlcdClass = mos_mode(.data$nlcdClass),
@@ -307,7 +389,7 @@ mos_build_bundle <- function(raw, site, release = MOS_RELEASE$release) {
     doi = MOS_RELEASE$doi,
     release_generated = MOS_RELEASE$release_generated,
     data_through = if (nrow(valid)) format(max(valid$collectDate, na.rm = TRUE), "%Y-%m-%d") else NA_character_,
-    schema_version = "mosquito-pulse-opportunity-v2",
+    schema_version = "mosquito-pulse-opportunity-v3",
     metric_label = "mosquitoes per 24 trap-hours"
   )
   effort <- mos_canonical_order(effort, c("collectTimestamp", "plotID", "nightOrDay", "effort_id"))
