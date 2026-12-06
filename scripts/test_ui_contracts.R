@@ -23,6 +23,10 @@
 # 5. The overlay's safety net (2026-12-06): every timer smtLoadStart() sets is
 #    stored in smtSafetyTimer, so an earlier load's 5 s lift cannot close a later
 #    load's overlay, and each start puts the page's own note back.
+# 6. The climate card's page text (layer 2026-12-4): the card lines, the
+#    detail's setting line and its "in context" sentence pass through
+#    climate_nbsp(), so a phone keeps "r =", "p =" and a degree value on one line
+#    with its number; the "Why this driver" line takes no call.
 
 fails <- character(0)
 check <- function(ok, msg) if (!isTRUE(ok)) fails <<- c(fails, msg)
@@ -164,8 +168,60 @@ check(grepl('var note = document.querySelector(".load-note");', load_start, fixe
         note_keep > 0 && note_back > note_keep && set_at > note_back,
       "www/app.js: smtLoadStart() must put the overlay's first note back before it sets the safety timer")
 
+# ---- 6. the climate card's page text keeps each statistic on one line ---------
+# climate_nbsp() (R/climate.R, layer 2026-12-4) puts a no-break space beside the
+# "=" in "r = " and "p = " and before "°C". It belongs where a line becomes
+# HTML: the three card lines, the detail's setting line and its "in context"
+# sentence. The "Why this driver" line is table text with no statistic. Fails on
+# master 003f40a.
+call_name <- function(e) if (is.call(e)) paste(deparse(e[[1]]), collapse = "") else ""
+call_text <- function(e) paste(deparse(e, width.cutoff = 500L), collapse = " ")
+find_calls <- function(e, pred) {
+  hits <- list()
+  visit <- function(x) {
+    if (is.call(x)) {
+      if (pred(x)) hits[[length(hits) + 1L]] <<- x
+      for (i in seq_along(x)[-1L]) if (!identical(x[[i]], quote(expr = ))) visit(x[[i]])
+    } else if (is.expression(x) || is.list(x)) {
+      for (i in seq_along(x)) if (!identical(x[[i]], quote(expr = ))) visit(x[[i]])
+    }
+  }
+  visit(e)
+  hits
+}
+unnamed_args <- function(call) {
+  a <- as.list(call)[-1L]
+  nm <- names(a)
+  if (is.null(nm)) a else a[!nzchar(nm)]
+}
+wrapped <- function(call) {
+  u <- unnamed_args(call)
+  length(u) == 1L && call_name(u[[1]]) == "climate_nbsp"
+}
+card_def <- find_calls(srv_exprs, function(e) call_name(e) %in% c("<-", "=") &&
+                         identical(call_text(e[[2]]), "output$climateDriver"))
+card_lines <- if (length(card_def) == 1L) find_calls(card_def[[1]], function(e)
+  call_name(e) == "div" && is.character(e$class) && grepl("^ec-clim-line ", e$class)) else list()
+check(length(card_def) == 1L && length(card_lines) == 3L && all(vapply(card_lines, wrapped, logical(1))),
+      sprintf("server.R: the climate card's lines must print climate_nbsp(ln$...) (%d of %d do)",
+              sum(vapply(card_lines, wrapped, logical(1))), length(card_lines)))
+detail <- find_calls(srv_exprs, function(e) call_name(e) == "observeEvent" &&
+                       identical(call_text(e[[2]]), "input$climDetail"))
+ctx_p <- if (length(detail) == 1L) find_calls(detail[[1]], function(e)
+  call_name(e) == "tags$p" && identical(e$class, "clim-context")) else list()
+check(length(ctx_p) == 1L && wrapped(ctx_p[[1]]),
+      "server.R: the climate detail's \"in context\" sentence must pass through climate_nbsp()")
+set_b <- if (length(detail) == 1L) find_calls(detail[[1]], function(e)
+  call_name(e) == "tags$b" && grepl("ln$setting", call_text(e), fixed = TRUE)) else list()
+check(length(set_b) == 1L && identical(call_text(unnamed_args(set_b[[1]])[[1]]), "climate_nbsp(ln$setting)"),
+      "server.R: the climate detail's setting line must be tags$b(climate_nbsp(ln$setting))")
+why_p <- if (length(detail) == 1L) find_calls(detail[[1]], function(e)
+  call_name(e) == "tags$p" && grepl("Why this driver", call_text(e), fixed = TRUE)) else list()
+check(length(why_p) == 1L && !length(find_calls(why_p[[1]], function(e) call_name(e) == "climate_nbsp")),
+      "server.R: the \"Why this driver\" line is table text and takes no climate_nbsp() call")
+
 if (length(fails)) {
   cat(paste0("FAIL: ", fails, collapse = "\n"), "\n")
   quit(status = 1)
 }
-cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close, overlay safety net)\n")
+cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close, overlay safety net, statistics on one line)\n")
