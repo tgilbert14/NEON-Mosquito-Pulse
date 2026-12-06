@@ -12,6 +12,8 @@ node scripts/check_cover.mjs
 Rscript --vanilla scripts/test_helpers.R
 # The shared climate method: settings, seasons, the stated driver table.
 Rscript --vanilla scripts/test_climate.R
+# The climate files are this release's, and manifest.json publishes them.
+Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "terrestrial", "mosq_activity")'
 
 # Every bundle has the release, schema and provenance the app expects, and
 # manifest.json lists the published files with their checksums and pinned
