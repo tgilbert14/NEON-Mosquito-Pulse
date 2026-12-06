@@ -627,3 +627,93 @@ publisher restores that package. Nothing to change.
 
 The lead reviews the draft PR and merges once `check` is green. After the merge,
 confirm on the live app that the CPER card reads the capped suggestive line.
+
+## 2026-12-05 · [Claude] a tab chosen at ready stays chosen, the picker after a deep link, the Explore popup (America/Phoenix)
+
+### Scope
+
+Branch `fix/ready-after-flush` from `master` `d0a9b40`. No bundle, feed, index,
+statistic or copy changes.
+
+- `ingest()` in `server.R` sends the count-up and `loadDone` (`list(ok = TRUE)`)
+  from `session$onFlushed(once = TRUE)`, after the flush that carries
+  `nav_select("tabs", "overview")`, the species picker update and the hero. Sent at
+  once, "ready" reached the browser before that flush, and a tab chosen then was
+  switched back to Overview when the flush landed. The refused loads still send
+  their bare `loadDone` at once; they queue no tab switch.
+- `animateCount()` in `www/app.js` no longer calls `smtLoadDone()`: the hero
+  renders partway through that flush, before its tab switch.
+- The `loadDone` handler focuses the hero band at once (`smtFocusHeroBand()`) and
+  waits for the hero's next render only when the band is missing. With the move
+  alone, focus stayed on the page body at 6 of 6 cold loads: the old handler waited
+  for a hero render that had already happened.
+- `kickMaps` also calls the `nationalPicker` widget's own `resize()` once the map
+  has a width. After a `?site=` load the picker's render arrived while the map was
+  hidden, Leaflet kept it back, and "change site" showed the zoom buttons with 0
+  layers and 0 tiles.
+- The picker popup's Explore link closes its popup before it starts the load, as
+  Water Chemistry's does. The popup stayed open behind the loaded site and was open
+  again on "change site".
+- `scripts/check_tab_after_load.mjs` is new. It opens `?site=<SITE>`, clicks Pulse
+  right after the app's ready routine runs, and requires Pulse to still be open 2 s
+  later with the hero showing the site (exit 0 kept, 1 switched back or ready
+  before the hero, 2 could not run). `scripts/test_ui_contracts.R`, run by
+  `ci/test.sh`, checks the two ready messages inside `session$onFlushed()`, the
+  refused loads' bare `loadDone` outside it, one `smtLoadDone()` caller (the
+  `loadDone` handler, which focuses the band), the picker `resize()` in `kickMaps`
+  and the popup close. Six of its seven checks fail on `master`; the seventh, the
+  refused loads, holds on both.
+
+### Evidence
+
+Run on this Mac, R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium, 2026-12-05,
+against the app on port 7436: `master` from a `git archive` of `d0a9b40`, the branch
+from a `git archive` of `e7b92e7`. Requests to neonscience.org were refused; none
+were made.
+
+| Measure | `master` | branch |
+| --- | --- | --- |
+| Tab kept at ready, cold (`?site=` SRER, HARV, KONZ, 3 runs each) | 0 of 9 | 9 of 9 |
+| Tab kept at ready, in-session (change site, popup Explore to HARV, KONZ, SRER) | 0 of 3 | 3 of 3 |
+| Ready before the hero showed the site | 12 of 12 | 0 of 12 |
+| `scripts/check_tab_after_load.mjs` (SRER, JORN, MOAB, HARV, KONZ) | exit 1, 5 switched back | exit 0 |
+| Picker after a `?site=SRER` load and change site, 1440 and 390 px | 0 layers, 0 tiles, 0 sites | 51 layers, 47 sites, 12 and 4 tiles |
+| Explore popup after the load, then after change site | open, then open and visible | closed, then closed |
+
+- Ready came a median 186 ms after page start on `master` (164 to 664) and 274 ms
+  on the branch (225 to 823), after the hero's value (median 261 ms). In-session it
+  came 51 to 80 ms after Explore on `master` and 121 to 149 ms on the branch.
+- On both, at 1440 and 390 px, cold (SRER, HARV, KONZ) and in-session (SRER, HARV,
+  KONZ from the picker): the count-ups reach their targets (4 of 4 at each load),
+  the hero band takes focus, the page is at the top, `?site=` names the site, and
+  the console has no errors. On `master` the in-session switches had to start from
+  the bare URL, because its picker was blank after a deep link.
+- The local app serves the `neon-app-revision` meta equal to the md5 of
+  `manifest.json` (`2a65cc34`), `<title>NEON Mosquito Pulse</title>` and
+  `<html lang="en">`, the markers `scripts/post_deploy_smoke.sh` reads.
+- `BOOT_PORT=7436 bash ci/local.sh` passes. `node ci/manifest.mjs fix` updated the
+  checksums of `server.R` and `www/app.js`.
+
+### Not verified
+
+WebKit and Firefox; the deployed app (after the merge, `live` on the merge commit);
+the package half of the manifest check, which only CI runs. The browser check
+needs a running app and Playwright, and no CI job runs it.
+
+### Residual risk
+
+- The site is called ready about 90 ms later than before, after the hero it
+  announces.
+- On a cold `?site=` load `shinyjs::show()` reveals the tabs 48 to 128 ms before
+  the flush lands; a click in that gap, before ready, is still switched back. The
+  tab is already Overview on a cold load, and a load from the picker keeps the
+  opaque overlay up until ready.
+- Only Explore closes its popup. A popup opened and left open while a site loads
+  from the list or by name stays open and shows again on "change site" (measured:
+  SRER's popup, HARV from the list). Closing the picker's popup in the `kickMaps`
+  handler would cover every path.
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green, with no refresh run
+in progress. After the merge, `live` on the merge commit.

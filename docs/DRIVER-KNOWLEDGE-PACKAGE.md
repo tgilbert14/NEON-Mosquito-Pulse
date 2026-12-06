@@ -154,3 +154,7 @@ presentation-only refinement.
 - `mosq_culex_share`: Culex share of the whole-trap catch.
 
 `thin` marks a year whose sampled weeks or effort fall under half the site's median year, or whose night trapping covered under half of the site's usual season (49 night rows) and richness below `t`; `value` stays filled on thin rows and is NA only where a signal is undefined. A year where 20% or more of positive intervals still await identification says so in `note` (34 site-years; 17 of 188 in 2021 to 2024). Season phase is a proxy, because the release has no season field: off season is a night-only event at 3 or fewer plots at one of the 20 core sites. `ci/test.sh` fails unless the committed file is identical to a rebuild from the committed bundles. The ecological disposition for the Driver stays **CONTEXT**: these signals are per unit of effort and now consistent across the 2018 change, but remain a within-site activity index, not a population.
+
+## Ready signal, picker and popup · 2026-12-05
+
+**NONE / NO DRIVER BYTE CHANGE.** Branch `fix/ready-after-flush` changes when the app says a site is ready (after the flush that switches to Overview and draws the hero, so a tab chosen then stays chosen), redraws the picker map when "change site" shows it after a deep-linked load, and closes the picker popup when Explore starts a load. No release source, bundle, effort, zero, expansion, estimator, feed, index or Driver artifact changes. Evidence: `docs/BUILD-TEST-HANDOFF.md`, 2026-12-05.
