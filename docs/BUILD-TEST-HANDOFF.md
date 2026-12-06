@@ -717,3 +717,45 @@ needs a running app and Playwright, and no CI job runs it.
 
 The lead reviews the draft PR and merges once `check` is green, with no refresh run
 in progress. After the merge, `live` on the merge commit.
+
+## 2026-12-06 · [Claude] a picker popup left open during a list load no longer returns (America/Phoenix)
+
+### Scope
+
+Branch `fix/popup-close-on-kick` from `master` `649f209`. No bundle, feed, index,
+statistic or copy changes.
+
+- The `kickMaps` handler in `www/app.js` closes any open picker popup once, before
+  its timed resize kicks. A popup opened on the picker and left open while a site
+  loaded from the browse list or a search link stayed open behind the hidden
+  picker and showed again on "change site". The close runs once, not inside the
+  repeated `kick()`, so a popup the person opens in the next second stays open.
+- `scripts/test_ui_contracts.R` requires that close in the handler, before and
+  outside `kick()`; it fails on `master` and with the close moved inside `kick()`.
+- `scripts/check_tab_after_load.mjs` gains a last check: open SRER's popup, load
+  JORN from the browse list, press Change site, and require no open popup.
+
+### Evidence
+
+R 4.5.2, Playwright 1.62.1 Chromium, this Mac, port 7436, `master` `649f209`
+against this branch.
+
+| Measure | master | branch |
+| --- | --- | --- |
+| Popup left open during a list load shows again on Change site | 4 of 4 (3 runs, SRER then HARV; the check, SRER then JORN) | 0 of 4 |
+| `check_tab_after_load.mjs` | exit 1 (tabs 5 of 5 kept, popup check failed) | exit 0 |
+| A popup opened 300 ms after Change site is still open 1.5 s later | not measured (the left-over popup was in the way) | 3 of 3 |
+| Page errors | 0 | 0 |
+
+`BOOT_PORT=7436 bash ci/local.sh` passes. `node ci/manifest.mjs fix` updated the
+checksum of `www/app.js`.
+
+### Not verified
+
+WebKit and Firefox; the deployed app (after the merge, `live` on the merge commit).
+The browser check needs a running app and Playwright, and no CI job runs it.
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green, with no refresh run
+in progress.
