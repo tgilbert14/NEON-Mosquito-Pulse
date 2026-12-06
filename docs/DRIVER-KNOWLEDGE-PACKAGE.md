@@ -158,3 +158,7 @@ presentation-only refinement.
 ## Ready signal, picker and popup · 2026-12-05
 
 **NONE / NO DRIVER BYTE CHANGE.** Branch `fix/ready-after-flush` changes when the app says a site is ready (after the flush that switches to Overview and draws the hero, so a tab chosen then stays chosen), redraws the picker map when "change site" shows it after a deep-linked load, and closes the picker popup when Explore starts a load. No release source, bundle, effort, zero, expansion, estimator, feed, index or Driver artifact changes. Evidence: `docs/BUILD-TEST-HANDOFF.md`, 2026-12-05.
+
+## Picker popup close on change site · 2026-12-06
+
+**NONE / NO DRIVER BYTE CHANGE.** Branch `fix/popup-close-on-kick` closes a picker popup left open while a site loaded from the browse list or a search link, so it no longer shows again on "change site". Browser behaviour only: no release source, bundle, effort, zero, expansion, estimator, feed, index or Driver artifact changes. Evidence: `docs/BUILD-TEST-HANDOFF.md`, 2026-12-06.
