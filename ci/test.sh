@@ -7,6 +7,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # must keep its agreed content.
 node scripts/check_custom_message_handlers.mjs
 node scripts/check_cover.mjs
+# A tab chosen when a site says ready stays chosen: the ready messages go out
+# after the flush that switches to Overview and only the loadDone handler says
+# ready; the picker map redraws after a ?site= load; Explore closes its popup.
+# The browser check is scripts/check_tab_after_load.mjs (needs a running app).
+Rscript --vanilla scripts/test_ui_contracts.R
 
 # The numbers: sampling opportunities, zeros, indexes and the other helpers.
 Rscript --vanilla scripts/test_helpers.R
