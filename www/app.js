@@ -198,6 +198,14 @@ document.addEventListener("DOMContentLoaded", function () {
     // Leaflet keeps such a render back until the widget's own resize() runs: a
     // window resize alone left the zoom buttons and no tiles or sites.
     Shiny.addCustomMessageHandler("kickMaps", function (_msg) {
+      // A popup left open while a site loaded from the list or a search link
+      // stayed open behind the hidden picker and showed again here. Close it
+      // once, before the kicks, so a popup opened in the next second stays open.
+      try {
+        var pw = window.HTMLWidgets && HTMLWidgets.find("#nationalPicker"),
+            pm = pw && pw.getMap && pw.getMap();
+        if (pm) pm.closePopup();
+      } catch (e) {}
       var kick = function () {
         try { window.dispatchEvent(new Event("resize")); } catch (e) {}
         var el = document.getElementById("nationalPicker"),
