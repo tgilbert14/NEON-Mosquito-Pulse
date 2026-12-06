@@ -194,8 +194,16 @@ document.addEventListener("DOMContentLoaded", function () {
     // tab, or the picker map re-shown after "change site") can paint blank until
     // it recomputes its size. Dispatching 'resize' makes every Leaflet map
     // invalidateSize. The server kicks this after re-showing the splash.
+    // After a ?site= load the picker map was hidden when its render arrived, and
+    // Leaflet keeps such a render back until the widget's own resize() runs: a
+    // window resize alone left the zoom buttons and no tiles or sites.
     Shiny.addCustomMessageHandler("kickMaps", function (_msg) {
-      var kick = function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} };
+      var kick = function () {
+        try { window.dispatchEvent(new Event("resize")); } catch (e) {}
+        var el = document.getElementById("nationalPicker"),
+            w = el && window.HTMLWidgets && HTMLWidgets.find("#nationalPicker");
+        if (w && w.resize && el.clientWidth > 0) w.resize(el.clientWidth, el.clientHeight);
+      };
       requestAnimationFrame(kick);
       [80, 250, 500, 900].forEach(function (t) { setTimeout(kick, t); });
     });
