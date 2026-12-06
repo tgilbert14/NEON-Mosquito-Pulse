@@ -100,19 +100,31 @@ function smtLoadDone() {
   if (ov) ov.style.display = "none";
 }
 
-// ---- after a successful load: hero to the top, focus on the hero band -----
-// On a phone the picker sits 2,000-3,000 px down the splash; without this the
-// loaded site opens mid-page. The hero sits just under the top bar, so the
-// page goes to the top and the hero band takes focus. The server sends
-// loadDone after the flush that renders the hero, so the band is normally in
-// place when loadDone arrives; if it is not, the focus waits for the hero's
-// next render.
+// ---- after a successful load: focus on the hero band ----------------------
+// The guard and the scroll handling are from
+// tgilbert14/NEON-Small-Mammal-Tracker-App@3bfea15 www/app.js (smtFocusHeroBand).
+// A person already on a visible control outside the splash and the map popup
+// keeps their focus and their place on the page. Otherwise a scroll still
+// running (a fling, or a smooth scroll) is stopped, and the band takes focus
+// without scrolling; only when its top is off screen (on a phone the picker
+// sits 2,000-3,000 px down the splash, so a picker load leaves the page there)
+// does the page go to the top, where the hero sits just under the top bar. The
+// server sends loadDone after the flush that renders the hero, so the band is
+// normally in place when loadDone arrives; if it is not, the focus waits for
+// the hero's next render.
 function smtFocusHeroBand() {
   var band = document.querySelector("#heroStats .hero-band");
-  window.scrollTo(0, 0);   // the hero sits just under the top bar; re-measure once it has rendered
   if (!band) return false;
+  var a = document.activeElement;
+  var inUse = !!a && a !== document.body && a !== document.documentElement && a !== band &&
+    document.contains(a) && a.getClientRects().length > 0 &&
+    !(a.closest && (a.closest("#splash") || a.closest(".leaflet-popup")));
+  if (inUse) return true;
+  try { window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" }); } catch (err) {}
+  var top = band.getBoundingClientRect().top;
   band.setAttribute("tabindex", "-1");
   try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
+  if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);
   return true;
 }
 var smtHeroFocusOff = null;
@@ -134,11 +146,6 @@ function smtFocusHeroOnNextRender() {
   jQuery(document).on("shiny:value", handler);
   // one-shot: if the hero never re-renders for this load, stop listening
   expiry = setTimeout(function () { if (smtHeroFocusOff) smtHeroFocusOff(); }, 15000);
-}
-function smtScrollToHero() {
-  requestAnimationFrame(function () {
-    window.scrollTo(0, 0);
-  });
 }
 
 // (The site report card is a server-side PDF streamed by the Shiny
@@ -191,7 +198,6 @@ document.addEventListener("DOMContentLoaded", function () {
       if (msg && msg.ok) {
         if (smtHeroFocusOff) smtHeroFocusOff();
         if (!smtFocusHeroBand()) smtFocusHeroOnNextRender();
-        smtScrollToHero();
       }
     });
     // server-triggered overlay (e.g. a click on the national picker map, which
