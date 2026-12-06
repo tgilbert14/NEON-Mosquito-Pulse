@@ -15,10 +15,10 @@ document.addEventListener("shown.bs.tab", function () {
 function animateCount(el) {
   if (el.dataset.animated === "1") return;
   el.dataset.animated = "1";
-  // A freshly-rendered hero counter means a site just finished loading, the
-  // most reliable signal to dismiss the loading overlay (no reliance on a
-  // custom Shiny message, which doesn't always register in time).
-  if (typeof smtLoadDone === "function") smtLoadDone();
+  // The counter only counts. It used to dismiss the loading overlay as soon as
+  // it rendered, but it renders partway through the flush that also carries the
+  // server's switch to Overview, so a tab chosen then was switched back. Only
+  // the server's loadDone, sent after that flush, says the site is ready.
   const target = parseFloat(el.getAttribute("data-target")) || 0;
   const suffix = el.dataset.suffix || "";          // e.g. "d", "m", "g"
   const isFloat = !Number.isInteger(target);
@@ -82,9 +82,9 @@ function smtLoadStart(label) {
     setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
-// Scroll-free on purpose: this also runs from the count-up, the 90 s safety
-// timer and every failure path. The post-load scroll + focus lives in the
-// loadDone handler below and only runs on {ok: true}.
+// Scroll-free on purpose: this also runs from the 90 s safety timer and every
+// failure path. The post-load scroll + focus lives in the loadDone handler
+// below and only runs on {ok: true}.
 function smtLoadDone() {
   clearTimeout(smtSafetyTimer);
   var ov = document.getElementById("loadOverlay");
@@ -94,7 +94,18 @@ function smtLoadDone() {
 // ---- after a successful load: hero to the top, focus on the hero band -----
 // On a phone the picker sits 2,000-3,000 px down the splash; without this the
 // loaded site opens mid-page. The hero sits just under the top bar, so the
-// page goes to the top now and again once the hero has rendered.
+// page goes to the top and the hero band takes focus. The server sends
+// loadDone after the flush that renders the hero, so the band is normally in
+// place when loadDone arrives; if it is not, the focus waits for the hero's
+// next render.
+function smtFocusHeroBand() {
+  var band = document.querySelector("#heroStats .hero-band");
+  window.scrollTo(0, 0);   // the hero sits just under the top bar; re-measure once it has rendered
+  if (!band) return false;
+  band.setAttribute("tabindex", "-1");
+  try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
+  return true;
+}
 var smtHeroFocusOff = null;
 function smtFocusHeroOnNextRender() {
   if (!window.jQuery) return;
@@ -104,13 +115,7 @@ function smtFocusHeroOnNextRender() {
     if (e.name !== "heroStats") return;
     smtHeroFocusOff();
     // shiny:value fires before the new HTML is in the DOM; wait one frame
-    setTimeout(function () {
-      var band = document.querySelector("#heroStats .hero-band");
-      window.scrollTo(0, 0);   // the hero sits just under the top bar; re-measure once it has rendered
-      if (!band) return;
-      band.setAttribute("tabindex", "-1");
-      try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
-    }, 0);
+    setTimeout(smtFocusHeroBand, 0);
   };
   smtHeroFocusOff = function () {
     jQuery(document).off("shiny:value", handler);
@@ -175,7 +180,8 @@ document.addEventListener("DOMContentLoaded", function () {
     Shiny.addCustomMessageHandler("loadDone", function (msg) {
       smtLoadDone();
       if (msg && msg.ok) {
-        smtFocusHeroOnNextRender();
+        if (smtHeroFocusOff) smtHeroFocusOff();
+        if (!smtFocusHeroBand()) smtFocusHeroOnNextRender();
         smtScrollToHero();
       }
     });
