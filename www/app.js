@@ -73,13 +73,22 @@ function smtLoadStart(label) {
   }
   var siteEl = document.getElementById("loadSite");
   if (siteEl) siteEl.textContent = siteText;
+  // Every load opens with the note the page was built with. The first start
+  // keeps that text in data-base and each start puts it back, so a load never
+  // opens with an earlier load's 90 s note (as in Plant Phenology's
+  // smtLoadStart()).
+  var note = document.querySelector(".load-note");
+  if (note) { if (!note.dataset.base) note.dataset.base = note.textContent; note.textContent = note.dataset.base; }
   ov.style.display = "flex";
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }  // tactile "got it"
+  // Safety net so it can never stick: a note at 90 s, then the lift 5 s later.
+  // Each step stores its timer in smtSafetyTimer, so smtLoadDone() and the next
+  // smtLoadStart() clear whichever step is pending and an earlier load's lift
+  // cannot close a later load's overlay (as in Small Mammal's smtLoadStart()).
   clearTimeout(smtSafetyTimer);
-  smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
-    var note = document.querySelector(".load-note");
+  smtSafetyTimer = setTimeout(function () {
     if (note) note.textContent = "This site is taking longer than usual. This screen will clear in a moment; pick the site again if the data does not appear.";
-    setTimeout(smtLoadDone, 5000);
+    smtSafetyTimer = setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
 // Scroll-free on purpose: this also runs from the 90 s safety timer and every
