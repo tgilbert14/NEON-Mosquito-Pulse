@@ -27,6 +27,10 @@
 #    detail's setting line and its "in context" sentence pass through
 #    climate_nbsp(), so a phone keeps "r =", "p =" and a degree value on one line
 #    with its number; the "Why this driver" line takes no call.
+# 7. Focus after a load (2026-12-06): a person on a visible control outside the
+#    splash and the map popup keeps their focus and place; otherwise a running
+#    scroll stops, the band takes focus without scrolling, and the page goes to
+#    the top only when the band's top is off screen.
 
 fails <- character(0)
 check <- function(ok, msg) if (!isTRUE(ok)) fails <<- c(fails, msg)
@@ -220,8 +224,44 @@ why_p <- if (length(detail) == 1L) find_calls(detail[[1]], function(e)
 check(length(why_p) == 1L && !length(find_calls(why_p[[1]], function(e) call_name(e) == "climate_nbsp")),
       "server.R: the \"Why this driver\" line is table text and takes no climate_nbsp() call")
 
+# ---- 7. focus after a load leaves a person in use alone ------------------------
+# smtFocusHeroBand() scrolled to the top and focused the hero band on every
+# successful load, and the loadDone handler scrolled to the top again on the
+# next frame (smtScrollToHero()), whatever the person was doing. Now, as in
+# Small Mammal (scripts/test_ready_signal.R, check 6): a person on a visible
+# control outside the splash and the map popup keeps their focus and place;
+# otherwise a running scroll is stopped, the band (tabindex -1) takes focus with
+# preventScroll, and the page goes to the top only when the band's top is off
+# screen. Both checks fail on master 003f40a.
+focus_fn <- function_body(js, "smtFocusHeroBand")
+at <- function(s, x) regexpr(x, s, fixed = TRUE)[[1]]
+guard_terms <- c("var a = document.activeElement;", "a !== document.body", "a !== document.documentElement",
+                 "a !== band", "document.contains(a)", "a.getClientRects().length > 0",
+                 'a.closest("#splash")', 'a.closest(".leaflet-popup")')
+stop_scroll <- 'window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" });'
+measure_top <- "var top = band.getBoundingClientRect().top;"
+set_tabindex <- 'band.setAttribute("tabindex", "-1");'
+focus_call <- "band.focus({ preventScroll: true })"
+to_top <- "if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);"
+check(nzchar(focus_fn) &&
+        at(focus_fn, 'var band = document.querySelector("#heroStats .hero-band");') > 0L &&
+        all(vapply(guard_terms, function(x) at(focus_fn, x) > 0L, logical(1))) &&
+        at(focus_fn, "if (inUse) return true;") > 0L &&
+        at(focus_fn, "if (inUse) return true;") < at(focus_fn, stop_scroll) &&
+        at(focus_fn, stop_scroll) < at(focus_fn, measure_top) &&
+        at(focus_fn, measure_top) < at(focus_fn, set_tabindex) &&
+        at(focus_fn, set_tabindex) < at(focus_fn, focus_call) &&
+        at(focus_fn, to_top) > at(focus_fn, focus_call) &&
+        length(positions(focus_fn, "scrollTo\\(")) == 2L,
+      paste("www/app.js: smtFocusHeroBand() must leave a person on a visible control outside the splash and the",
+            "map popup, then stop a running scroll, focus the band (tabindex -1) with preventScroll, and go to",
+            "the top only when the band's top is off screen"))
+check(!is.null(done) && !grepl("scrollTo|smtScrollToHero", done_body) &&
+        !length(positions(js, "\\bsmtScrollToHero\\b")),
+      "www/app.js: the loadDone handler must not scroll to the top itself; smtFocusHeroBand() goes there only when the band is off screen")
+
 if (length(fails)) {
   cat(paste0("FAIL: ", fails, collapse = "\n"), "\n")
   quit(status = 1)
 }
-cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close, overlay safety net, statistics on one line)\n")
+cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close, overlay safety net, statistics on one line, focus left with a person in use)\n")
