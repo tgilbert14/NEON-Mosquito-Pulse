@@ -17,6 +17,8 @@
 # 3. kickMaps also calls the picker map widget's own resize(): after a ?site=
 #    load the picker's render arrived while it was hidden, and a window resize
 #    alone left a map with zoom buttons and no tiles or sites.
+#    It also closes a picker popup once (2026-12-06): one left open while a site
+#    loaded from the list showed again on "change site".
 # 4. The picker popup's Explore link closes its popup before it starts a load.
 
 fails <- character(0)
@@ -84,6 +86,19 @@ check(grepl("HTMLWidgets.find(\"#nationalPicker\")", kick_body, fixed = TRUE) &&
         grepl("\\.resize\\(\\s*el\\.clientWidth\\s*,\\s*el\\.clientHeight\\s*\\)", kick_body, perl = TRUE) &&
         grepl("el.clientWidth > 0", kick_body, fixed = TRUE),
       "www/app.js: kickMaps must call the nationalPicker widget's own resize() when the map has a width")
+# ... and closes a popup left open by a load from the list, once: inside the
+# handler but outside the repeated kick(), which runs for 900 ms and would close
+# a popup the person opens in that time.
+kick_fn <- regexpr("var\\s+kick\\s*=\\s*function\\s*\\(\\s*\\)\\s*\\{", kick_body, perl = TRUE)
+kick_fn_body <- if (kick_fn < 0) "" else {
+  rest <- substring(kick_body, kick_fn + attr(kick_fn, "match.length") - 1L)
+  chars <- strsplit(rest, "")[[1]]
+  substr(rest, 1L, which(cumsum((chars == "{") - (chars == "}")) == 0L)[1])
+}
+check(grepl("\\.closePopup\\(\\)", kick_body, perl = TRUE) && kick_fn > 0 &&
+        !grepl("closePopup", kick_fn_body, fixed = TRUE) &&
+        regexpr("closePopup", kick_body, fixed = TRUE) < kick_fn,
+      "www/app.js: kickMaps must close the picker popup once, before the repeated kick()")
 
 # ---- 4. Explore closes the picker popup ---------------------------------------
 # The string constants of the js_load assignment in the nationalPicker render,

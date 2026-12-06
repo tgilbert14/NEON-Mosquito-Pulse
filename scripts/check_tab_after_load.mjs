@@ -13,8 +13,10 @@
 //   NODE_PATH="$(npm root -g)" node scripts/check_tab_after_load.mjs [base-url] [SITE,SITE,...]
 // Defaults: http://127.0.0.1:7436 and SRER,JORN,MOAB,HARV,KONZ. Exit 0 when every
 // site keeps the tab with its hero in place at ready, 1 when any site switches the
-// tab back or says ready before its hero shows the site, 2 when the check could
-// not run. Requests to neonscience.org are refused: the app boots from its bundles.
+// tab back or says ready before its hero shows the site, or when a picker popup
+// left open during a list load shows again on Change site (the last check), 2 when
+// the check could not run. Requests to neonscience.org are refused: the app boots
+// from its bundles.
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -105,10 +107,67 @@ for (const site of sites) {
   }
   await ctx.close();
 }
+
+// A picker popup left open while a site loads from the list must not show again
+// on "Change site": open the first site's popup, load the second site from the
+// browse list, press Change site, and require no open popup once the picker is
+// back (kickMaps closes it).
+let popupFailed = 0;
+if (sites.length > 1) {
+  const [first, second] = sites;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.route(/neonscience\.org/i, (r) => r.abort());
+  const page = await ctx.newPage();
+  const popupFor = (code) => page.evaluate((code) => {
+    const w = window.HTMLWidgets && HTMLWidgets.find("#nationalPicker");
+    const m = w && w.getMap && w.getMap();
+    if (!m) return false;
+    let hit = null;
+    m.eachLayer((l) => {
+      if (hit || !l.getPopup || !l.getPopup()) return;
+      const c = String(l.getPopup().getContent());
+      if (c.indexOf(code) >= 0 && /Explore/.test(c)) hit = l;
+    });
+    if (hit) hit.openPopup();
+    return !!hit;
+  }, code);
+  const popupOpen = () => page.evaluate(() => {
+    const m = HTMLWidgets.find("#nationalPicker").getMap();
+    return !!(m._popup && m.hasLayer(m._popup)) || !!document.querySelector("#nationalPicker .leaflet-popup");
+  });
+  try {
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForFunction((code) => {
+      try {
+        let hit = false;
+        HTMLWidgets.find("#nationalPicker").getMap().eachLayer((l) => { if (l.getPopup && l.getPopup() && String(l.getPopup().getContent()).indexOf(code) >= 0) hit = true; });
+        return hit;
+      } catch (e) { return false; }
+    }, first, { timeout: 120000 });
+    if (!(await popupFor(first))) throw new Error(`no picker popup for ${first}`);
+    await page.locator(".site-browse summary").click();
+    const card = page.locator(".site-card").filter({ has: page.locator(".sc-name b", { hasText: new RegExp(`^${second}$`) }) }).first();
+    await card.scrollIntoViewIfNeeded();
+    await card.click();
+    await page.waitForFunction((code) => new RegExp(`\\b${code}\\b`).test((document.getElementById("heroStats") || {}).textContent || ""), second, { timeout: 120000 });
+    await page.waitForTimeout(1500);
+    await page.locator("#changeSite").first().click();
+    await page.waitForFunction(() => { const el = document.getElementById("nationalPicker"); return !!el && el.clientWidth > 0; }, null, { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    const open = await popupOpen();
+    if (open) popupFailed++;
+    console.log(`${open ? "FAIL" : "ok  "} popup: ${first}'s picker popup was open while ${second} loaded from the list; after Change site the picker shows ${open ? "that popup again" : "no popup"}`);
+  } catch (e) {
+    broken++;
+    console.log(`ERR  popup: ${String(e.message).split("\n")[0]}`);
+  }
+  await ctx.close();
+}
 await browser.close();
 if (broken) {
-  console.log(`${broken} of ${sites.length} sites could not be checked.`);
+  console.log(`${broken} check(s) could not run.`);
   process.exit(2);
 }
 console.log(failed ? `${failed} of ${sites.length} sites switched the chosen tab back or said ready before the hero.` : `All ${sites.length} sites kept the chosen tab, with the hero in place at ready.`);
-process.exit(failed ? 1 : 0);
+if (popupFailed) console.log("A picker popup left open during a list load showed again on Change site.");
+process.exit(failed || popupFailed ? 1 : 0);
