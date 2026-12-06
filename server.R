@@ -21,9 +21,27 @@ server <- function(input, output, session) {
       annotations=list(list(text=paste0(icon,"<br>",msg), showarrow=FALSE, font=list(color=if(is_dark())"#9b91c0" else "#6f6790", size=15), align="center"))) %>%
     plotly::config(displayModeBar = FALSE)
 
-  # TRUE when a plot output is drawn narrower than 520 px (a phone). Shiny reports
-  # each htmlwidget's width; 0 or NULL (hidden, not yet bound) reads as wide.
-  is_narrow <- function(id) { w <- session$clientData[[paste0("output_", id, "_width")]]
+  # A chart's own width, steadied (the Small Mammal Tracker pattern). A chart
+  # that reads its width straight from session$clientData is redrawn on every
+  # pixel of change, and each redraw swaps the chart for the loading spinner. A
+  # scrollbar that comes and goes with the chart moves the width by about 17 px,
+  # so a width is taken once and replaced only when it moves by 24 px or more;
+  # a hidden chart (width 0) keeps its last width.
+  chart_widths <- reactiveValues()
+  for (id in c("topBar", "swarmBoard", "yearPlot")) local({
+    key <- id; input_name <- paste0("output_", id, "_width")
+    observe({
+      x <- session$clientData[[input_name]]
+      if (is.null(x) || !is.finite(x) || x <= 0) return()
+      cur <- isolate(chart_widths[[key]])
+      if (is.null(cur) || abs(x - cur) >= 24) chart_widths[[key]] <- x
+    }, priority = 100)
+  })
+  chart_width <- function(id) chart_widths[[id]]
+
+  # TRUE when a plot output is drawn narrower than 520 px (a phone), from the
+  # steadied width; NULL (hidden, not yet bound) reads as wide.
+  is_narrow <- function(id) { w <- chart_width(id)
     is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0 && w < 520 }
 
   rv <- reactiveValues(obs=NULL, effort=NULL, traps=NULL, board=NULL, tn=0, nocc=0, effw=NULL, label=NULL, site=NULL, sp=NULL, grid=NULL,
@@ -761,7 +779,7 @@ server <- function(input, output, session) {
   # ---- Species profile (downloadable card + QC flags) ----
   sp_years <- reactive({ req(rv$sp); catch_by_year(rv$obs, rv$sp, rv$effw, rv$effort) })
   # one tick per year when each gets 44 px or more (a phone card fits about six)
-  year_dtick <- function(n) { w <- session$clientData$output_yearPlot_width
+  year_dtick <- function(n) { w <- chart_width("yearPlot")
     if (is.null(w) || !is.finite(w) || w <= 0 || n < 2) 1 else max(1, ceiling(44 * n / w)) }
   # Stack mark labels in rows so none overlaps and none leaves the chart. A label
   # starts at its mark, or ends there when that needs less sliding, and slides
@@ -811,7 +829,7 @@ server <- function(input, output, session) {
     my$ptip <- sprintf("%d, all intervals pooled: %s per 24 trap-hours<br>%s caught over %s effort units in %d weeks", my$year,
       fmt_index(my$index), fmt_int(my$mosquitoes), fmt_num1(my$effort_days), my$weeks)
     xr <- c(min(my$year) - 0.6, max(my$year) + 0.6)
-    w <- session$clientData$output_yearPlot_width; plot_w <- if (is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0) w - 60 else 600
+    w <- chart_width("yearPlot"); plot_w <- if (is.numeric(w) && length(w) == 1 && is.finite(w) && w > 0) w - 60 else 600
     mk <- sampling_marks(rv$site, my[, c("year", "thin")])
     shp <- list(); ann <- list()
     for (i in seq_len(nrow(mk$bands))) shp[[length(shp) + 1L]] <- list(type="rect", xref="x", yref="paper", x0=mk$bands$x0[i], x1=mk$bands$x1[i],
