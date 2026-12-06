@@ -760,6 +760,64 @@ The browser check needs a running app and Playwright, and no CI job runs it.
 The lead reviews the draft PR and merges once `check` is green, with no refresh run
 in progress.
 
+## 2026-12-06 · [Claude] the overlay's 5 s lift is stored, and its note is reset at each start (America/Phoenix)
+
+### Scope
+
+Branch `fix/overlay-timer` from `master` `aa0426a`. No bundle, feed, index or
+statistic changes.
+
+- `smtLoadStart()` in `www/app.js`: the 5 s lift inside the 90 s safety net was a
+  bare `setTimeout(smtLoadDone, 5000)`, not stored in `smtSafetyTimer`, so neither
+  `smtLoadDone()` nor the next `smtLoadStart()` could clear it, and a load started
+  inside those 5 s had its overlay closed by the earlier load's lift. It is now
+  `smtSafetyTimer = setTimeout(smtLoadDone, 5000)`, as in Small Mammal (PR 115).
+- The same function now keeps the overlay note's own text ("Loading the charts and
+  maps for this site.", from `ui.R`) in `data-base` on its first run and puts it
+  back at every start, before it sets the timer, as Plant Phenology does. Before,
+  after one 90 s note every later load in the session opened with "This site is
+  taking longer than usual..." from its first second.
+- `scripts/test_ui_contracts.R` gains section 5, two checks: every timer
+  `smtLoadStart()` sets is stored in `smtSafetyTimer`, the one timed lift is
+  `smtSafetyTimer = setTimeout(smtLoadDone, 5000)`, and both functions clear the
+  timer first; and `smtLoadStart()` puts the note back before it sets the timer.
+  Both fail on `master` (the new script run in a `git archive` of `aa0426a`; this
+  script reports every failure, and both were listed).
+- `scripts/check_tab_after_load.mjs` gains the safety net on Playwright's clock, at
+  1440 and 390 px: up at 89 s with the page's note and at 91 s with the 90 s note,
+  down by 96 s; then a second start 92 s into a first one, right after a `loadDone`
+  and with none between, must open with the page's note and still be up 10 s later.
+
+### Evidence
+
+R 4.5.2, Playwright 1.62.1 Chromium 151, this Mac, 2026-12-06, a `git archive` of
+`master` `aa0426a` on port 7717 against this branch on 7718, requests to
+neonscience.org refused.
+
+| Measure | master | branch |
+| --- | --- | --- |
+| Sites that keep the chosen tab, hero in place at ready (SRER, JORN, MOAB, HARV, KONZ) | 5 of 5 | 5 of 5 |
+| Popup check | ok | ok |
+| Safety-net checks passed (1440 and 390 px) | 8 of 16 | 16 of 16 |
+| A second start 92 s into a first (with or without a `loadDone` between) | up, the 90 s note | up, the page's note |
+| The same start 10 s later | down (the first load's lift closed it) | up, the page's note |
+| Cold `?site=SRER`, console errors at 1440 and 390 px | 0 | 0 |
+
+`BOOT_PORT=7724 bash ci/local.sh` passes. `node ci/manifest.mjs fix` updated the
+checksum of `www/app.js`.
+
+### Not verified
+
+WebKit and Firefox; a real phone; the deployed app (after the merge, `live` on the
+merge commit); a real slow load (the check calls `smtLoadStart()` with no load
+behind it).
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green, with no refresh run
+in progress.
+||||||| aa0426a
+
 ## 2026-12-06 · [Claude] observer priorities and the phone first session in CI (America/Phoenix)
 
 ### Scope
