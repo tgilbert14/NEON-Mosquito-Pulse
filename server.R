@@ -1032,7 +1032,11 @@ server <- function(input, output, session) {
     d$taxa <- suppressWarnings(as.numeric(d$taxa)); d$taxa[is.na(d$taxa)] <- 0
     rr <- range(d$taxa, na.rm = TRUE); d$rad <- 9 + 10 * (d$taxa - rr[1]) / max(1, diff(rr))
     e <- function(x) htmltools::htmlEscape(x); ea <- function(x) htmltools::htmlEscape(x, attribute = TRUE)
-    js_load <- vapply(seq_len(nrow(d)), function(i) ea(sprintf("smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;",
+    # Explore closes its popup first: an open popup stayed open behind the loaded
+    # site and was still open when "change site" showed the picker again.
+    js_load <- vapply(seq_len(nrow(d)), function(i) ea(sprintf(paste0(
+      "try{var w=HTMLWidgets.find('#nationalPicker');if(w&&w.getMap)w.getMap().closePopup();}catch(e){};",
+      "smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;"),
       js_str(paste0(d$name[i], " · loading…")), js_str(d$site[i]))), character(1))
     js_info <- vapply(d$site, function(x) ea(sprintf("Shiny.setInputValue('siteInfo',%s,{priority:'event'});return false;", js_str(x))), character(1))
     pop <- sprintf("<div style='font-family:system-ui,sans-serif;min-width:170px'><b>%s · %s</b><br><span style='color:#6f6790'>%s · %s</span><br><b>%s</b> species · <b>%s</b> / 24 trap-hours<br><a href='#' style='color:#7c52e0;font-weight:700' onclick=\"%s\">\U0001F99F Explore this site &rarr;</a><br><a href='#' style='color:#6f6790' onclick=\"%s\">About this site</a></div>",
