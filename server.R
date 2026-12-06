@@ -223,7 +223,17 @@ server <- function(input, output, session) {
     shinyjs::show("mainTabsWrap"); shinyjs::show("spPickerWrap"); shinyjs::hide("splash")
     ch <- if (is.null(rv$board)) character(0) else setNames(rv$board$scientificName, sprintf("%s · %s", rv$board$scientificName, rv$board$genus))
     updateSelectizeInput(session, "spSel", choices = c("Pick a species…"="", ch), selected = "", server = TRUE)
-    nav_select("tabs", "overview"); session$sendCustomMessage("countUp", list()); session$sendCustomMessage("loadDone", list(ok = TRUE))
+    nav_select("tabs", "overview")
+    # nav_select() and the update*Input() calls wait for the end of this flush,
+    # but a custom message goes out at once. Sent here, "ready" reached the
+    # browser first, and a tab chosen in that moment was switched back to
+    # Overview when the flush landed. So the count-up and the ready message go
+    # after the flush (the browser handles messages in order): by "ready", the
+    # switch to Overview, the sidebar updates and the hero are applied.
+    session$onFlushed(function() {
+      session$sendCustomMessage("countUp", list())
+      session$sendCustomMessage("loadDone", list(ok = TRUE))
+    }, once = TRUE)
     invisible(TRUE)
   }
   # Every load path (map popup, browse list, search, by-name select, URL) goes
@@ -1022,7 +1032,11 @@ server <- function(input, output, session) {
     d$taxa <- suppressWarnings(as.numeric(d$taxa)); d$taxa[is.na(d$taxa)] <- 0
     rr <- range(d$taxa, na.rm = TRUE); d$rad <- 9 + 10 * (d$taxa - rr[1]) / max(1, diff(rr))
     e <- function(x) htmltools::htmlEscape(x); ea <- function(x) htmltools::htmlEscape(x, attribute = TRUE)
-    js_load <- vapply(seq_len(nrow(d)), function(i) ea(sprintf("smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;",
+    # Explore closes its popup first: an open popup stayed open behind the loaded
+    # site and was still open when "change site" showed the picker again.
+    js_load <- vapply(seq_len(nrow(d)), function(i) ea(sprintf(paste0(
+      "try{var w=HTMLWidgets.find('#nationalPicker');if(w&&w.getMap)w.getMap().closePopup();}catch(e){};",
+      "smtLoadStart(%s);Shiny.setInputValue('pickSite',%s,{priority:'event'});return false;"),
       js_str(paste0(d$name[i], " · loading…")), js_str(d$site[i]))), character(1))
     js_info <- vapply(d$site, function(x) ea(sprintf("Shiny.setInputValue('siteInfo',%s,{priority:'event'});return false;", js_str(x))), character(1))
     pop <- sprintf("<div style='font-family:system-ui,sans-serif;min-width:170px'><b>%s · %s</b><br><span style='color:#6f6790'>%s · %s</span><br><b>%s</b> species · <b>%s</b> / 24 trap-hours<br><a href='#' style='color:#7c52e0;font-weight:700' onclick=\"%s\">\U0001F99F Explore this site &rarr;</a><br><a href='#' style='color:#6f6790' onclick=\"%s\">About this site</a></div>",
