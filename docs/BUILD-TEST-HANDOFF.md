@@ -759,3 +759,54 @@ The browser check needs a running app and Playwright, and no CI job runs it.
 
 The lead reviews the draft PR and merges once `check` is green, with no refresh run
 in progress.
+
+## 2026-12-06 · [Claude] observer priorities and the phone first session in CI (America/Phoenix)
+
+### Scope
+
+Branch `ci/setter-priority-guard` from `master` `aa0426a`. Only `ci/`,
+`.github/workflows/check.yml` and this file change. No app code, bundle, feed,
+statistic or copy changes.
+
+- The suite CI template, synced with `neon-ci-sync.mjs --write`, adds
+  `ci/setter-priority.R`. `ci/parse.R` runs it in `check` and in `ci/local.sh`.
+  It fails when an observer at priority 0 sets a value that an output reads
+  beside the observer's own trigger: Shiny 1.14's browser can then refuse the
+  whole update on a phone and keep the old site on screen.
+- `ci/phone.mjs` is the phone first session. `ci/local.sh` runs it after the app
+  starts, only when Playwright can be imported: a fresh app, 390 px with touch,
+  `?site=SRER`, then HARV through the national picker. It fails on a refused
+  update or a hero band that does not name HARV. `check` and `live` do not run it.
+- `ci/setter-priority.allow` starts empty and belongs to this app.
+- `ci/app.conf` gains `PHONE_SITES="SRER HARV"` and
+  `PHONE_PICKER="map #nationalPicker"`.
+
+### Evidence
+
+R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium, this Mac.
+
+| Measure | Result |
+| --- | --- |
+| `ci/setter-priority.R` on this branch | 23 observers in 10 R files, none flagged |
+| A scratch copy with a priority-0 setter added at `server.R:340` (`observeEvent(input$stateSel, ...)` setting `rv$label`, and an output reading both) | the check exits 1 and names `server.R:340`, the trigger, `rv$label` and the output; `ci/local.sh` stops at the parse step. With `priority = 100` it passes |
+| `BOOT_PORT=7611 bash ci/local.sh`, Playwright importable | passes in 21 s; the band named HARV about 200 ms after Explore |
+| `NODE_PATH=/nonexistent BOOT_PORT=7621 bash ci/local.sh` | passes in 14 s; the phone check prints one skip line |
+| `ci/phone.mjs` on Water Chemistry `2d470dd`, the revision that shipped the bug | fails 2 of 2: "unexpected state" on `map_hint`, the band keeps SYCA |
+| The same on Water Chemistry `0adbb69`, the fix | passes 2 of 2 |
+
+The first version of the phone check read the band's own box and reported the
+band hidden. Here `#heroStats` is `display: contents`, with no box of its own.
+The check now counts a `display: contents` band as shown when a child is.
+
+`node ci/manifest.mjs check` passes: no published file changed.
+
+### Not verified
+
+WebKit and Firefox; a phone session against the deployed app (no `live` script
+here drives a browser).
+
+### Next action
+
+The lead reviews the template change in the suite repo first. This pull request
+stays a draft until that change merges; L17 compares these copies with the
+merged template.
