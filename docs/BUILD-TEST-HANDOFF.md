@@ -868,3 +868,108 @@ here drives a browser).
 The lead reviews the template change in the suite repo first. This pull request
 stays a draft until that change merges; L17 compares these copies with the
 merged template.
+
+## 2026-12-06 · [Claude] climate layer 2026-12-4, statistics kept on one line, focus left with a person in use (America/Phoenix)
+
+### Scope
+
+Branch `layer/2026-12-4` from `master` `003f40a`. No bundle, feed, index or
+statistic changes. The release rewords table text only (no tier or number moves),
+and no Mosquito card line changes wording.
+
+- `R/climate.R` (md5 `e30e92d5`), `data/driver_priors.csv` (`97cccfda`, version
+  2026-12-4, 163 rows) and `scripts/test_climate.R` (`14b198e3`) are byte copies of
+  the release; each md5 matches SYNC.md section 1. `data/climate.rds` is unchanged
+  (`7996ccc3`). No Mosquito file pins the table version.
+- `server.R` passes the card's text through `climate_nbsp()` where it becomes HTML:
+  the setting, driver and caveat lines (`:98-100`), the detail's "in context"
+  sentence (`:156`) and the detail's setting line (`:175`). Not the "Why this
+  driver" line (`:176`). The call puts a no-break space on each side of the "=" in
+  "r = " and "p = " and between a number and "°C", so a narrow screen keeps a
+  statistic on one line with its value. No statistic of the app's own is wrapped:
+  the cross-site Spearman ρ is a plotly annotation, and the app writes its
+  temperatures with no space before "°C".
+- `smtFocusHeroBand()` in `www/app.js` is Small Mammal's
+  (`NEON-Small-Mammal-Tracker-App@3bfea15`, cited in the comment above it). A
+  person on a visible control outside the splash and the map popup keeps their
+  focus and their place. Otherwise a running scroll stops, the band takes focus
+  with `preventScroll`, and the page goes to the top only when the band's top is
+  off screen. `smtScrollToHero()`, which sent every successful load to the top, is
+  gone with its call in the `loadDone` handler.
+- `scripts/test_ui_contracts.R` gains sections 6 and 7. Section 6: the three card
+  lines, the "in context" sentence and the detail's setting line call
+  `climate_nbsp()`, and the "Why this driver" line does not. Section 7: inside
+  `smtFocusHeroBand()` the guard, the scroll stop, the read of the band's top,
+  `tabindex`, `focus({ preventScroll: true })` and the off-screen test come in that
+  order with exactly two `scrollTo(` calls, and the `loadDone` handler holds no
+  scroll of its own.
+
+### Evidence
+
+R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium, this Mac, 2026-12-06, a `git
+archive` of `master` `003f40a` against this branch, requests to neonscience.org
+refused.
+
+The new `scripts/test_ui_contracts.R`, run in the `master` archive, fails 5 checks:
+3 in section 6 and 2 in section 7. Eleven copies of this branch with one change
+each fail only the matching check: the driver line, the "in context" sentence or
+the detail's setting line left unwrapped; the "Why this driver" line wrapped; no
+guard; a guard that does not except the splash; no scroll stop; no
+`preventScroll`; no `tabindex`; the top every time; a `loadDone` handler that
+scrolls. The unchanged copy passes.
+
+Card statistics at SRER and HARV on the Pulse tab. A statistic is "r =" or "p ="
+with its value, or a number with "°C"; it breaks when a DOM Range from the letter
+to the end of the value has line boxes at more than one height
+(`getClientRects()`).
+
+| Measure | `master` | branch |
+| --- | --- | --- |
+| 375 px, statistics broken from their value | 0 of 5 (on 3 lines) | 0 of 5 |
+| 1440 px | 0 of 5 | 0 of 5 |
+| 320 to 430 px in 1 px steps, widths with a break: SRER ("r = +0.83", "p = 0.029") | 29 of 111, 43 breaks | 0 |
+| The same, HARV ("r = +0.52", "p = 0.14", "r = ±0.64") | 34 of 111, 42 breaks | 0 |
+| Statistics holding a no-break space, both widths | 0 of 10 | 10 of 10 |
+| Console or page errors | 0 | 0 |
+
+The detail at both sites holds no statistic.
+
+| `document.activeElement` after ready, 390 and 1440 px | `master` | branch |
+| --- | --- | --- |
+| Cold `?site=SRER` | hero band, its top at 119 and 121 px | the same |
+| In-session switch to HARV from the picker popup (page at 1,067 and 876 px at Explore) | hero band, page at the top | hero band, page at the top |
+| In-session switch to SRER, the How it works button (`#help`) focused after Explore, before ready | hero band | `#help` |
+| Cold `?site=SRER`, `#help` focused at `DOMContentLoaded`, before ready | hero band | `#help` |
+| Console or page errors | 0 | 0 |
+
+The page ends at the top in every case on both. In the two `#help` cases on the
+branch `smtFocusHeroBand()` returns before any scroll; `#help` sits in the top
+bar, which does not stay fixed, so the page is at the top once it has focus.
+
+- `scripts/check_tab_after_load.mjs` against this branch: 5 of 5 sites keep the
+  chosen tab with the hero in place at ready (SRER, JORN, MOAB, HARV, KONZ), the
+  popup check passes, and 16 of 16 safety-net checks pass; exit 0.
+- `Rscript --vanilla ci/parse.R` prints "setters ok: 23 observers in 10 R files".
+  `ci/setter-priority.allow` has no entries, and the 15 shared CI files equal the
+  template at TG-Data-Apps `990deec`.
+- `node ci/manifest.mjs fix` updated four checksums: `R/climate.R`,
+  `data/driver_priors.csv`, `server.R` and `www/app.js`.
+- `BOOT_PORT=7871 bash ci/local.sh` passes in 22 s: all 90 climate checks (6
+  skipped in an app copy), and "phone ok: ?site=SRER, then HARV through the picker,
+  at 390 px; the band named HARV 208 ms after Explore; no update refused".
+- With `NODE_PATH=/nonexistent` it passes in 16 s, and the phone check prints one
+  skip line.
+
+### Not verified
+
+WebKit and Firefox; a real phone; the deployed app (after the merge, `live` on the
+merge commit); a card that prints a "°C" value (SRER and HARV hold r and p only);
+the focus cases from a keyboard (the probe placed focus with `focus()` and pressed
+Explore with a mouse click). The focus measurement is a scratch script, and no
+check in this repo runs it.
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green, with no refresh run
+in progress. Left as found: line 819 of this file is a leftover `||||||| aa0426a`
+line from the merge `4187c3a`; deleting that line is the fix.
