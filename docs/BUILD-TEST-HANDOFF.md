@@ -573,3 +573,57 @@ v3, checks a v3 bundle's season and split against its own oracle, rebuilds
 
 The lead reviews the draft PR and merges once `check` is green. After the merge, the
 next full refresh publishes v3 bundles to `automation/mosquito-release-2026` for review.
+
+## 2026-12-05 · [Claude] climate layer 2026-12-3 and steadied chart widths (America/Phoenix)
+
+### Scope
+
+The suite's shared climate layer moves from 2026-12-1 to 2026-12-3, and the charts
+that read their own width stop redrawing on small width changes. Branch
+`drivers/2026-12-3` from `master` `326219d`. No bundle, feed or index byte changes.
+
+- `R/climate.R` (md5 `bb8fc3a7`), `data/driver_priors.csv` (`1d82047d`, version
+  2026-12-3, 163 rows) and `scripts/test_climate.R` (`bd4ad47a`) are byte copies of
+  the release. `data/climate.rds` was already the release file (`7996ccc3`).
+- `ci/test.sh` runs `climate_ci_check("data", "terrestrial", "mosq_activity")` after
+  the climate test: it stops when a climate file is missing, stale or not listed in
+  `manifest.json`.
+- The activity bars, the swarm board and the species year chart take a steadied
+  width (`chart_widths`, `chart_width()`; the Small Mammal Tracker pattern, its pull
+  request 111): a width is replaced only when it moves by 24 px or more, and a
+  hidden chart keeps its last width.
+- The one-click scatter under a short record says what the card says ("5 of 6 years
+  so far.").
+
+### Evidence
+
+Run on this Mac, R 4.5.2, 2026-12-05. `BOOT_PORT=7415 bash ci/local.sh` passes,
+including all 86 climate checks (5 skipped in an app copy) and the release check.
+
+Cards against the live app (2026-12-1), computed from the committed feed with the
+app's own call: all 47 caveats change wording (live prints "Suggestive, not settled.
+p = …"; the no-clear-link caveat now says "yet" and the r the record needs). One tier
+moves: CPER, supported to "Suggestive, not settled, because the expectation was
+stated with low confidence: p under 0.001 for this one stated test and under 0.001
+when all 3 seasonal drivers on this card are counted." BLAN and JERC end " Without
+2018, r = +0.06." and " Without 2024, r = +0.36."; ABBY, WREF and PUUM say what they
+wait for, and PUUM's reason is reworded.
+
+Browser check at 1440 and 390 px for BLAN, JERC, CPER, SRER, LAJA and MLBS: the card
+lines read as above, the longer BLAN and JERC caveats fit the 308 px card at 390 px
+with nothing past its edge, no sideways page scroll, no zero-width widget and no
+console error. Each steadied chart drew once on first load. Six 17 px width changes
+after load redrew each of the three charts six times on `master` and not at all on
+this branch (SRER and BLAN, both widths).
+
+### At the next refresh
+
+The validator removes only the named NEON outputs before it unpacks the producer's
+tarball, keeps `data/climate.rds` and `data/driver_priors.csv` from the checkout,
+lists them in the manifest it writes (`data/**`) and packages all of `data/`; the
+publisher restores that package. Nothing to change.
+
+### Next action
+
+The lead reviews the draft PR and merges once `check` is green. After the merge,
+confirm on the live app that the CPER card reads the capped suggestive line.
