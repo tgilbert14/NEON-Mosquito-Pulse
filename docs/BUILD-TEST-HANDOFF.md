@@ -816,7 +816,6 @@ behind it).
 
 The lead reviews the draft PR and merges once `check` is green, with no refresh run
 in progress.
-||||||| aa0426a
 
 ## 2026-12-06 · [Claude] observer priorities and the phone first session in CI (America/Phoenix)
 
