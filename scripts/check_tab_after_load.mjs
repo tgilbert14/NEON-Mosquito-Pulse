@@ -13,10 +13,12 @@
 //   NODE_PATH="$(npm root -g)" node scripts/check_tab_after_load.mjs [base-url] [SITE,SITE,...]
 // Defaults: http://127.0.0.1:7436 and SRER,JORN,MOAB,HARV,KONZ. Exit 0 when every
 // site keeps the tab with its hero in place at ready, 1 when any site switches the
-// tab back or says ready before its hero shows the site, or when a picker popup
-// left open during a list load shows again on Change site (the last check), 2 when
-// the check could not run. Requests to neonscience.org are refused: the app boots
-// from its bundles.
+// tab back or says ready before its hero shows the site, when a picker popup left
+// open during a list load shows again on Change site, or when the loading
+// overlay's safety net (the last check, on Playwright's clock at 1440 and 390 px)
+// lets an earlier load's lift close a later load's overlay or opens a load with
+// an earlier load's 90 s note; 2 when the check could not run. Requests to
+// neonscience.org are refused: the app boots from its bundles.
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -163,6 +165,72 @@ if (sites.length > 1) {
   }
   await ctx.close();
 }
+
+// The overlay's safety net, on the page's own clock, at 1440 and 390 px (as in
+// Small Mammal's check): smtLoadStart() with no load behind it keeps the overlay
+// up at 89 s and 91 s (with the 90 s note) and lifts it by 96 s. A second start
+// 92 s into a first one, right after a loadDone or with none between, must open
+// with the page's own note and still be up 10 s later, so an earlier load's 5 s
+// lift cannot close a later load's overlay.
+const PAGE_NOTE = "Loading the charts and maps";                 // the note ui.R builds the overlay with
+const LATE_NOTE = "This site is taking longer than usual.";      // the note the 90 s step writes
+let netChecks = 0;
+let netFailed = 0;
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  const at = `${viewport.width} px`;
+  const ctx = await browser.newContext({ viewport });
+  await ctx.route(/neonscience\.org/i, (r) => r.abort());
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  const overlay = () => page.evaluate(() => {
+    const ov = document.getElementById("loadOverlay");
+    const note = document.querySelector(".load-note");
+    return { up: !!ov && getComputedStyle(ov).display !== "none", note: note ? note.textContent.trim() : "" };
+  });
+  const expect = (label, s, up, noteStart) => {
+    const ok = s.up === up && (!up || !noteStart || s.note.startsWith(noteStart));
+    netChecks++;
+    if (!ok) netFailed++;
+    console.log(`${ok ? "ok  " : "FAIL"} safety net at ${at}, ${label}: the overlay is ${s.up ? `up, note "${s.note.slice(0, 48)}"` : "down"}` +
+      `${ok ? "" : ` (expected ${up ? `up${noteStart ? ` with "${noteStart}..."` : ""}` : "down"})`}`);
+  };
+  const idle = () => page.waitForFunction(() => !document.documentElement.classList.contains("shiny-busy"), null, { timeout: 60000 });
+  try {
+    await page.clock.install();
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForFunction(() => window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected(), null, { timeout: 120000 });
+    await idle(); await page.waitForTimeout(1500); await idle();
+    await page.evaluate(() => smtLoadStart("safety net check"));
+    await page.clock.runFor(89000);
+    expect("89 s after a start that never hears loadDone", await overlay(), true, PAGE_NOTE);
+    await page.clock.runFor(2000);
+    expect("91 s", await overlay(), true, LATE_NOTE);
+    await page.clock.runFor(5000);
+    expect("96 s", await overlay(), false, "");
+    await page.evaluate(() => smtLoadStart("first"));
+    await page.clock.runFor(92000);
+    expect("92 s into a first start", await overlay(), true, LATE_NOTE);
+    await page.evaluate(() => { smtLoadDone(); smtLoadStart("second"); });
+    expect("a start right after a loadDone at 92 s", await overlay(), true, PAGE_NOTE);
+    await page.clock.runFor(10000);
+    expect("that start 10 s later", await overlay(), true, PAGE_NOTE);
+    await page.evaluate(() => smtLoadDone());
+    await page.evaluate(() => smtLoadStart("third"));
+    await page.clock.runFor(92000);
+    await page.evaluate(() => smtLoadStart("fourth"));
+    expect("a second start 92 s into a first, no loadDone between", await overlay(), true, PAGE_NOTE);
+    await page.clock.runFor(10000);
+    expect("that start 10 s later", await overlay(), true, PAGE_NOTE);
+    await page.evaluate(() => smtLoadDone());
+  } catch (e) {
+    broken++;
+    console.log(`ERR  safety net at ${at}: ${String(e.message).split("\n")[0]}`);
+  }
+  if (errors.length) console.log(`     ${errors.length} console error${errors.length === 1 ? "" : "s"} in the safety-net page at ${at}; first: ${errors[0].slice(0, 160)}`);
+  await ctx.close();
+}
 await browser.close();
 if (broken) {
   console.log(`${broken} check(s) could not run.`);
@@ -170,4 +238,5 @@ if (broken) {
 }
 console.log(failed ? `${failed} of ${sites.length} sites switched the chosen tab back or said ready before the hero.` : `All ${sites.length} sites kept the chosen tab, with the hero in place at ready.`);
 if (popupFailed) console.log("A picker popup left open during a list load showed again on Change site.");
-process.exit(failed || popupFailed ? 1 : 0);
+console.log(netFailed ? `${netFailed} of ${netChecks} safety-net checks failed.` : `All ${netChecks} safety-net checks passed.`);
+process.exit(failed || popupFailed || netFailed ? 1 : 0);

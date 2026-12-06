@@ -20,6 +20,9 @@
 #    It also closes a picker popup once (2026-12-06): one left open while a site
 #    loaded from the list showed again on "change site".
 # 4. The picker popup's Explore link closes its popup before it starts a load.
+# 5. The overlay's safety net (2026-12-06): every timer smtLoadStart() sets is
+#    stored in smtSafetyTimer, so an earlier load's 5 s lift cannot close a later
+#    load's overlay, and each start puts the page's own note back.
 
 fails <- character(0)
 check <- function(ok, msg) if (!isTRUE(ok)) fails <<- c(fails, msg)
@@ -122,8 +125,47 @@ start_at <- regexpr("smtLoadStart(", onclick, fixed = TRUE)
 check(grepl("HTMLWidgets.find('#nationalPicker')", onclick, fixed = TRUE) && close_at > 0 && start_at > close_at,
       "server.R: the picker popup's Explore link (js_load) must close the popup before smtLoadStart()")
 
+# ---- 5. the overlay's safety net (2026-12-06) ---------------------------------
+# When no loadDone comes, smtLoadStart() writes a note at 90 s and lifts the
+# overlay 5 s later. The 5 s lift was an unstored setTimeout inside the 90 s
+# callback, so a late loadDone and a new start inside those 5 s let the earlier
+# load's lift close the new load's overlay; and nothing put the note back, so
+# after one slow load every later load opened with the 90 s note. Each step is
+# now stored in smtSafetyTimer, which smtLoadDone() and the next smtLoadStart()
+# clear first, and each start puts the page's own note back before it sets the
+# timer (as in Small Mammal's scripts/test_ready_signal.R). Both checks fail on
+# master aa0426a; the browser version is the safety-net part of
+# scripts/check_tab_after_load.mjs.
+function_body <- function(src, name) {
+  m <- regexpr(sprintf("function\\s+%s\\s*\\([^)]*\\)\\s*\\{", name), src, perl = TRUE)
+  if (m < 0) return("")
+  start <- m + attr(m, "match.length") - 1L
+  chars <- strsplit(substring(src, start), "")[[1]]
+  end <- which(cumsum((chars == "{") - (chars == "}")) == 0L)[1]
+  if (is.na(end)) "" else substr(substring(src, start), 2L, end - 1L)
+}
+load_start <- function_body(js, "smtLoadStart")
+load_done <- function_body(js, "smtLoadDone")
+n_set <- length(positions(load_start, "\\bsetTimeout\\s*\\("))
+n_kept <- length(positions(load_start, "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\("))
+lift_re <- "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\(\\s*smtLoadDone\\s*,\\s*5000\\s*\\)"
+clear_at <- regexpr("clearTimeout(smtSafetyTimer)", load_start, fixed = TRUE)
+set_at <- regexpr("smtSafetyTimer = setTimeout(", load_start, fixed = TRUE)
+check(n_set >= 2L && n_kept == n_set &&
+        length(positions(js, "\\bsetTimeout\\s*\\(\\s*smtLoadDone\\b")) == 1L &&
+        length(positions(load_start, lift_re)) == 1L &&
+        grepl("^\\s*clearTimeout\\(smtSafetyTimer\\);", load_done) && clear_at > 0 && set_at > clear_at,
+      sprintf(paste("www/app.js: every timer smtLoadStart() sets must be stored in smtSafetyTimer (%d of %d), the one",
+                    "timed lift must be smtSafetyTimer = setTimeout(smtLoadDone, 5000), and smtLoadDone() and",
+                    "smtLoadStart() must clear smtSafetyTimer first"), n_kept, n_set))
+note_keep <- regexpr("if (!note.dataset.base) note.dataset.base = note.textContent;", load_start, fixed = TRUE)
+note_back <- regexpr("note.textContent = note.dataset.base;", load_start, fixed = TRUE)
+check(grepl('var note = document.querySelector(".load-note");', load_start, fixed = TRUE) &&
+        note_keep > 0 && note_back > note_keep && set_at > note_back,
+      "www/app.js: smtLoadStart() must put the overlay's first note back before it sets the safety timer")
+
 if (length(fails)) {
   cat(paste0("FAIL: ", fails, collapse = "\n"), "\n")
   quit(status = 1)
 }
-cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close)\n")
+cat("ui-contract checks: PASS (ready after the flush, one ready caller, picker redraw, popup close, overlay safety net)\n")
