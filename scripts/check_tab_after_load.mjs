@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// Browser check: a tab chosen the moment the app says a site is ready must stay
+// chosen, and the hero must already show that site. For each site it opens
+// ?site=<SITE>, clicks the Pulse tab in the same instant the app runs its ready
+// routine (smtLoadDone(), called by the server's loadDone message), waits two
+// seconds, and requires the tabs input and the open tab pane to still be Pulse.
+// The load queues nav_select("tabs", "overview") for the end of its flush; if the
+// app says ready before that flush lands, the queued switch undoes the click, and
+// the hero has not drawn yet.
+//
+// Needs Playwright with Chromium (npm install -g playwright; npx playwright install chromium).
+// Usage, against a running app:
+//   NODE_PATH="$(npm root -g)" node scripts/check_tab_after_load.mjs [base-url] [SITE,SITE,...]
+// Defaults: http://127.0.0.1:7436 and SRER,JORN,MOAB,HARV,KONZ. Exit 0 when every
+// site keeps the tab with its hero in place at ready, 1 when any site switches the
+// tab back or says ready before its hero shows the site, 2 when the check could
+// not run. Requests to neonscience.org are refused: the app boots from its bundles.
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+let chromium;
+try {
+  ({ chromium } = require("playwright"));
+} catch (e) {
+  console.error('Playwright is not installed: npm install -g playwright, then run with NODE_PATH="$(npm root -g)".');
+  process.exit(2);
+}
+
+const base = (process.argv[2] || "http://127.0.0.1:7436").replace(/\/+$/, "");
+const sites = (process.argv[3] || "SRER,JORN,MOAB,HARV,KONZ").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+const TAB = "pulse";
+const HOLD_MS = 2000;
+
+let browser;
+try {
+  browser = await chromium.launch();
+} catch (e) {
+  console.error(`Chromium did not start: ${String(e.message).split("\n")[0]}`);
+  process.exit(2);
+}
+
+let failed = 0;
+let broken = 0;
+for (const site of sites) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let refused = 0;
+  await ctx.route(/neonscience\.org/i, (r) => { refused++; r.abort(); });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // Click inside the page, right after the ready routine runs, so nothing
+  // between "ready" and the click can let a queued update land first.
+  await page.addInitScript((tab) => {
+    window.__tabCheck = { readyAt: null, hero: null, clicked: false, noLink: false };
+    document.addEventListener("DOMContentLoaded", () => {
+      const done = window.smtLoadDone;
+      if (typeof done !== "function") return;
+      window.smtLoadDone = function () {
+        const out = done.apply(this, arguments);
+        const c = window.__tabCheck;
+        if (c.readyAt === null) {
+          c.readyAt = Math.round(performance.now());
+          const hero = document.getElementById("heroStats");
+          c.hero = hero ? (hero.textContent || "").replace(/\s+/g, " ").trim() : "";
+          queueMicrotask(() => {
+            const link = document.querySelector(`#tabs a[data-value="${tab}"]`);
+            if (link) { link.click(); c.clicked = true; } else c.noLink = true;
+          });
+        }
+        return out;
+      };
+    });
+  }, TAB);
+  try {
+    await page.goto(`${base}/?site=${encodeURIComponent(site)}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForFunction(() => window.__tabCheck && (window.__tabCheck.clicked || window.__tabCheck.noLink), null, { timeout: 120000 });
+    if (await page.evaluate(() => window.__tabCheck.noLink)) throw new Error(`no ${TAB} tab link at ready`);
+    await page.waitForTimeout(HOLD_MS);
+    const state = await page.evaluate(() => {
+      // The open pane, named by the link that opens it. Every tab's link is in
+      // the nav, a menu's items too; a menu's panes carry the menu's own
+      // tabsetid, so each link is followed to its pane rather than matching ids.
+      const nav = document.getElementById("tabs");
+      const links = nav ? Array.from(nav.querySelectorAll('a[data-value][href^="#tab-"]')) : [];
+      const open = links.filter((a) => {
+        const pane = document.getElementById(a.getAttribute("href").slice(1));
+        return pane && pane.classList.contains("active");
+      }).map((a) => a.getAttribute("data-value"));
+      return {
+        readyAt: window.__tabCheck.readyAt,
+        hero: window.__tabCheck.hero,
+        input: window.Shiny && window.Shiny.shinyapp ? window.Shiny.shinyapp.$inputValues.tabs : null,
+        pane: open.length ? open.join(" and ") : null,
+      };
+    });
+    const heroOk = new RegExp(`\\b${site}\\b`).test(state.hero || "");
+    const kept = state.input === TAB && state.pane === TAB;
+    const ok = kept && heroOk;
+    if (!ok) failed++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${site}: ready at ${state.readyAt} ms ${heroOk ? "with the hero showing the site" : "before the hero showed the site"}, clicked ${TAB}; ${HOLD_MS / 1000} s later the tabs input is ${state.input} and the open pane is ${state.pane}${kept ? "" : " (switched back)"}${errors.length ? `; console errors: ${errors.length}` : ""}${refused ? `; neonscience.org requests refused: ${refused}` : ""}`);
+  } catch (e) {
+    broken++;
+    console.log(`ERR  ${site}: ${String(e.message).split("\n")[0]}`);
+  }
+  await ctx.close();
+}
+await browser.close();
+if (broken) {
+  console.log(`${broken} of ${sites.length} sites could not be checked.`);
+  process.exit(2);
+}
+console.log(failed ? `${failed} of ${sites.length} sites switched the chosen tab back or said ready before the hero.` : `All ${sites.length} sites kept the chosen tab, with the hero in place at ready.`);
+process.exit(failed ? 1 : 0);
