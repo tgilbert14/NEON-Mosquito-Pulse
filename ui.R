@@ -15,7 +15,8 @@ ui <- bslib::page_fillable(
     tags$link(rel = "stylesheet", href = asset_url("poster.css")),
     tags$script(src = asset_url("app.js")),
     tags$script(src = asset_url("vendor/html-to-image/html-to-image.js")),
-    tags$script(src = asset_url("pincards.js"))
+    tags$script(src = asset_url("pincards.js")),
+    tags$script(src = asset_url("dialog-focus.js"))
   ),
   useShinyjs(),
   tags$a(class = "app-skip", href = "#main-content", "Skip to main content"),

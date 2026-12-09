@@ -972,3 +972,8 @@ check in this repo runs it.
 The lead reviews the draft PR and merges once `check` is green, with no refresh run
 in progress. Left as found: line 819 of this file is a leftover `||||||| aa0426a`
 line from the merge `4187c3a`; deleting that line is the fix.
+
+## 2026-12-09 · [Claude] keyboard focus returns to the control that opened a dialog (America/Phoenix)
+
+`www/dialog-focus.js`, the shared suite block (md5 `362590c1766591421ef3d73020197f60`, 1,375 bytes, not edited), loads in the `ui.R` head right after `pincards.js` with the same `asset_url()` cache busting; `ci/phone.mjs` checks it on the openers named in `ci/app.conf` `DIALOG_OPENERS` (`#help`, and `#climDetail` on The Pulse tab) and fails on `b146bd9` with focus on `BODY`.
+`ci/phone.mjs` and `ci/README.md` now differ from the suite template (TG-Data-Apps `.claude/neon/ci-template`) until the template takes them; with `DIALOG_OPENERS` unset the new code does nothing.
