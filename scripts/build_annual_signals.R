@@ -19,7 +19,10 @@
 #   mosq_culex_share      Culex share of the whole-trap catch, %
 # effort is trap-hours / 24 of the intervals behind the value. thin is TRUE
 # when the year's sampled weeks or that effort are under half the site's median
-# year; value stays filled and note says why. A year in which 20% or more of
+# year; value stays filled and note says why. A Culex share is also thin when it
+# rests on fewer than 30 mosquitoes identified that year (each record's count
+# divided by its expansionFactor; CULEX_SHARE_FLOOR and culex_share_support()
+# in R/mos_helpers.R), and note gives the number. A year in which 20% or more of
 # the known-positive samples have no species identification says so in note.
 # value is NA only where the signal is undefined: richness in a year with fewer
 # than t intervals (thin, note says so) and Culex share in a year with no catch.
@@ -89,9 +92,16 @@ for (f in files) {
     gs <- genus_share(b$obs[b$obs$year %in% y, , drop = FALSE])
     if (is.null(gs) || !nrow(gs) || !(sum(gs$total) > 0)) NA_real_ else 100 * sum(gs$total[gs$genus %in% "Culex"]) / sum(gs$total)
   }, numeric(1))
+  # The floor: a share resting on fewer than CULEX_SHARE_FLOOR mosquitoes
+  # identified that year (count / expansionFactor, culex_share_support() in
+  # R/mos_helpers.R) is thin, value kept. A year with no catch keeps its own note.
+  sup <- lapply(yt$year, function(y) culex_share_support(b$obs[b$obs$year %in% y, , drop = FALSE]))
+  under <- !is.na(culex) & !vapply(sup, function(s) s$supported, logical(1))
+  floor_note <- ifelse(under, vapply(sup, function(s) s$note, character(1)), "")
   culex_row <- data.frame(site = site, year = yt$year, signal = "mosq_culex_share", value = culex,
     unit = "% of whole-trap catch", effort = eff, effort_unit = "24 trap-hours",
-    thin = nzchar(tn_pool) | is.na(culex), note = join_notes(tn_pool, ifelse(is.na(culex), "no catch this year", "")), stringsAsFactors = FALSE)
+    thin = nzchar(tn_pool) | is.na(culex) | under,
+    note = join_notes(tn_pool, ifelse(is.na(culex), "no catch this year", floor_note)), stringsAsFactors = FALSE)
 
   # rarefied richness: incidence over the year's resolved intervals
   res <- b$effort[b$effort$denominator_ok %in% TRUE, , drop = FALSE]
@@ -126,7 +136,9 @@ attr(out, "data_through") <- max(through, na.rm = TRUE)
 attr(out, "thin_rule") <- paste(
   "A row is thin when the year's sampled weeks or the row's effort (night effort for night activity) fall under half",
   "the site's median year, when its night trapping covered under half of the site's usual season (4-week periods",
-  "weighted by their usual night catch rate), or when the signal cannot be computed for that year.")
+  "weighted by their usual night catch rate), or when the signal cannot be computed for that year.",
+  sprintf(paste("A Culex share row is also thin when the share rests on fewer than %d mosquitoes identified that year",
+                "(each record's whole-trap count divided by its expansion factor); its value stays."), CULEX_SHARE_FLOOR))
 attr(out, "signals") <- c(
   mosq_activity_night = paste(
     "Mosquitoes per 24 trap-hours over field-season night intervals with a resolved catch (24 x night catch / night",

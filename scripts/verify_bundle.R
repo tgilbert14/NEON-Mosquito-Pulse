@@ -187,6 +187,7 @@ for (file in files) {
         neff = sum(rs$trapHours[i & fn]) / 24, pooled = sum(rs$catch[i]) / sum(rs$effort_days[i]),
         night = if (sum(rs$trapHours[i & fn]) > 0) 24 * sum(rs$catch[i & fn]) / sum(rs$trapHours[i & fn]) else NA_real_,
         culex = if (tot > 0) 100 * sum(as.numeric(tg$count[tg$genus %in% "Culex"])) / tot else NA_real_,
+        ident = round(sum(as.numeric(tg$count) * as.numeric(tg$proportionIdentified)), 6),
         T = sum(i), S = length(unique(sp$scientificName)))
     }))
     half <- function(x) x < 0.5 * stats::median(x)
@@ -276,7 +277,16 @@ if (inherits(annual,"error") || !is.data.frame(annual) || !identical(names(annua
     if (!same(ap$value, yo$pooled) || !same(ap$effort, yo$eff)) note("annual_signals pooled activity differs from the oracle")
     if (!same(an$value, yo$night) || !same(an$effort, yo$neff)) note("annual_signals night activity differs from the oracle")
     if (!same(ac$value, yo$culex)) note("annual_signals Culex share differs from the oracle")
-    if (!identical(ap$thin, yo$thin_pool) || !identical(ac$thin, yo$thin_pool | is.na(yo$culex))) note("annual_signals thin flag (pooled) differs from the oracle")
+    if (!identical(ap$thin, yo$thin_pool)) note("annual_signals thin flag (pooled) differs from the oracle")
+    # A Culex share resting on fewer than 30 mosquitoes identified that year
+    # (count x proportionIdentified, recounted above) is thin, value kept, and
+    # its note ends with that number; a year with no catch keeps its own note.
+    cx_floor <- !is.na(yo$culex) & yo$ident < 30
+    if (!identical(ac$thin, yo$thin_pool | is.na(yo$culex) | cx_floor)) note("annual_signals Culex share thin flag differs from the oracle")
+    cx_n <- suppressWarnings(as.numeric(sub("^.*share rests on ([0-9.]+) mosquito(es)? [(]needs 30[)]$", "\\1", ac$note)))
+    if (!identical(!is.na(cx_n), cx_floor) || any(cx_n[cx_floor] != yo$ident[cx_floor]) ||
+        any(grepl("rests on 1 mosquitoes", ac$note, fixed = TRUE)) ||
+        any(grepl("share rests on", c(an$note, ap$note, ar$note), fixed = TRUE))) note("annual_signals Culex share floor note differs from the oracle")
     if (!identical(an$thin, yo$thin_night)) note("annual_signals thin flag (night) differs from the oracle")
     if (any(ap$thin & !grepl("^thin: ", ap$note)) || any(an$thin & !nzchar(an$note))) note("annual_signals thin row without its reason")
     rich_na <- yo$T < yo$t

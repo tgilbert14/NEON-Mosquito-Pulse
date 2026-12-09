@@ -3109,7 +3109,7 @@
       "checksum": "29d954220463a6b1fcfa1e8b426b167b"
     },
     "data/annual_signals.rds": {
-      "checksum": "e549ffc4f8eb1f788bcf6f5a24f74fe6"
+      "checksum": "bb29676e6a12c82809a59e530ad9a20b"
     },
     "data/climate.rds": {
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
@@ -3424,7 +3424,7 @@
       "checksum": "0107bfecc6837e8389e410e3e4e725d1"
     },
     "R/mos_helpers.R": {
-      "checksum": "b09e7690b31653282f57944118a6f7fe"
+      "checksum": "2958059a2540661506cb3661c27ba5a6"
     },
     "R/mos_release.R": {
       "checksum": "fb62f55649bf42c51cc9b895e5d5d8d3"
@@ -3442,13 +3442,16 @@
       "checksum": "b166e12fce7df1f5d2e1ef0dee0db19b"
     },
     "ui.R": {
-      "checksum": "b292aa10276b1720af2745da09a44423"
+      "checksum": "a1723b1fa18e9d5a1199a681245a9aec"
     },
     "www/app.js": {
       "checksum": "17526bcd1c49787c24276d93ab90c390"
     },
     "www/assets/mosquito-living-poster-v1.webp": {
       "checksum": "889cc3ed11da7f189989cc8fc9ff1c99"
+    },
+    "www/dialog-focus.js": {
+      "checksum": "8f62d373fa194fc91c31a124a2ef33ed"
     },
     "www/mosquito.css": {
       "checksum": "92d7e52675ce88a6faf60d37a8570a75"

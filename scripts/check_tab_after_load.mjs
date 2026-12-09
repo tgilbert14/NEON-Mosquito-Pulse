@@ -14,7 +14,9 @@
 // Defaults: http://127.0.0.1:7436 and SRER,JORN,MOAB,HARV,KONZ. Exit 0 when every
 // site keeps the tab with its hero in place at ready, 1 when any site switches the
 // tab back or says ready before its hero shows the site, when a picker popup left
-// open during a list load shows again on Change site, or when the loading
+// open during a list load shows again on Change site, when a dialog opened from
+// a dialog (About this site, then How this site was sampled) leaves the page
+// unable to scroll or focus off the About link, or when the loading
 // overlay's safety net (the last check, on Playwright's clock at 1440 and 390 px)
 // lets an earlier load's lift close a later load's overlay or opens a load with
 // an earlier load's 90 s note; 2 when the check could not run. Requests to
@@ -166,6 +168,77 @@ if (sites.length > 1) {
   await ctx.close();
 }
 
+// A dialog opened from inside a dialog must leave the page scrolling and give
+// focus back to the control that opened the first one. Shiny replaces the open
+// dialog without closing it, so Bootstrap restores the locked page once the last
+// one closes; www/dialog-focus.js puts the page's own scroll styles back. The
+// app's one chain: About this site from the first site's picker popup, then How
+// this site was sampled from inside it, then Escape, at 1440 and 390 px. The
+// body's overflow and padding-right must be empty, an 800 px wheel from the top
+// must move the page, and focus must be on the popup's About link.
+let chainChecks = 0;
+let chainFailed = 0;
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  const at = `${viewport.width} px`;
+  const code = sites[0];
+  const ctx = await browser.newContext({ viewport });
+  await ctx.route(/neonscience\.org/i, (r) => r.abort());
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  const dialogTitle = (re) => page.waitForFunction((src) => {
+    const t = document.querySelector(".modal.show .modal-title");
+    return !!t && new RegExp(src).test(t.textContent || "") && document.querySelector(".modal.show").contains(document.activeElement);
+  }, re, { timeout: 20000 });
+  try {
+    await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForFunction((code) => {
+      try {
+        let hit = null;
+        HTMLWidgets.find("#nationalPicker").getMap().eachLayer((l) => {
+          if (!hit && l.getPopup && l.getPopup() && String(l.getPopup().getContent()).indexOf(code) >= 0) hit = l;
+        });
+        if (hit) hit.openPopup();
+        return !!hit && !!document.querySelector("#nationalPicker .leaflet-popup-content a");
+      } catch (e) { return false; }
+    }, code, { timeout: 120000 });
+    await page.waitForTimeout(800);
+    await page.locator("#nationalPicker .leaflet-popup-content a", { hasText: "About this site" }).first().focus();
+    await page.keyboard.press("Enter");
+    await dialogTitle(`^${code} `);
+    await page.locator(".modal.show button.how-sampled").first().focus();
+    await page.keyboard.press("Enter");
+    await dialogTitle(`How ${code} was sampled`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector(".modal.show, .modal-backdrop"), null, { timeout: 20000 });
+    await page.waitForTimeout(400);
+    const s = await page.evaluate(() => {
+      const a = document.activeElement;
+      return {
+        overflow: document.body.style.overflow, pad: document.body.style.paddingRight,
+        onLink: !!a && !!a.closest(".leaflet-popup") && /About this site/.test(a.textContent || ""),
+        active: !a || a === document.body ? "BODY" : `${a.tagName} "${(a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 30)}"`,
+      };
+    });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(viewport.width / 2, 20);    // over the top bar, not the map
+    await page.mouse.wheel(0, 800);
+    await page.waitForTimeout(600);
+    const moved = await page.evaluate(() => Math.round(window.scrollY));
+    const ok = s.overflow === "" && s.pad === "" && moved > 0 && s.onLink;
+    chainChecks++;
+    if (!ok) chainFailed++;
+    console.log(`${ok ? "ok  " : "FAIL"} dialog chain at ${at}: About this site, then How ${code} was sampled, then Escape: body overflow "${s.overflow}", ` +
+      `padding-right "${s.pad}"; an 800 px wheel moved the page ${moved} px; focus on ${s.onLink ? "the About link" : s.active}`);
+  } catch (e) {
+    broken++;
+    console.log(`ERR  dialog chain at ${at}: ${String(e.message).split("\n")[0]}`);
+  }
+  if (errors.length) console.log(`     ${errors.length} console error${errors.length === 1 ? "" : "s"} in the dialog-chain page at ${at}; first: ${errors[0].slice(0, 160)}`);
+  await ctx.close();
+}
+
 // The overlay's safety net, on the page's own clock, at 1440 and 390 px (as in
 // Small Mammal's check): smtLoadStart() with no load behind it keeps the overlay
 // up at 89 s and 91 s (with the 90 s note) and lifts it by 96 s. A second start
@@ -238,5 +311,6 @@ if (broken) {
 }
 console.log(failed ? `${failed} of ${sites.length} sites switched the chosen tab back or said ready before the hero.` : `All ${sites.length} sites kept the chosen tab, with the hero in place at ready.`);
 if (popupFailed) console.log("A picker popup left open during a list load showed again on Change site.");
+console.log(chainFailed ? `${chainFailed} of ${chainChecks} dialog-chain checks failed.` : `All ${chainChecks} dialog-chain checks passed.`);
 console.log(netFailed ? `${netFailed} of ${netChecks} safety-net checks failed.` : `All ${netChecks} safety-net checks passed.`);
-process.exit(failed || popupFailed || netFailed ? 1 : 0);
+process.exit(failed || popupFailed || chainFailed || netFailed ? 1 : 0);

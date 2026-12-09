@@ -162,3 +162,7 @@ presentation-only refinement.
 ## Picker popup close on change site · 2026-12-06
 
 **NONE / NO DRIVER BYTE CHANGE.** Branch `fix/popup-close-on-kick` closes a picker popup left open while a site loaded from the browse list or a search link, so it no longer shows again on "change site". Browser behaviour only: no release source, bundle, effort, zero, expansion, estimator, feed, index or Driver artifact changes. Evidence: `docs/BUILD-TEST-HANDOFF.md`, 2026-12-06.
+
+## Culex share floor and dialog focus · 2026-12-09
+
+**THIN RULE / DRIVER BYTE CHANGE.** Branch `fix/culex-share-floor` marks a `mosq_culex_share` row thin when the share rests on fewer than 30 mosquitoes identified that year (each record's whole-trap count divided by its `expansionFactor`), and `note` gives the number ("thin: share rests on 6 mosquitoes (needs 30)"); the value stays. With 30, a share of 0% still allows a true share of up to about 10%. 20 of the 420 share rows gain the note; 4 of them were not thin before: STER 2020 (0% of 6), PUUM 2019 (90.9% of 11), PUUM 2020 (84.6% of 13) and RMNP 2020 (0% of 18). No value, effort, unit or other signal changes, and no bundle byte changes; the Atlas reads this signal as context only. The same branch returns keyboard focus to the control that opened a dialog and lets the page scroll again after a dialog opened from a dialog, browser behaviour only. Evidence: `docs/BUILD-TEST-HANDOFF.md`, 2026-12-09.

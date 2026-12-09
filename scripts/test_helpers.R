@@ -305,6 +305,22 @@ if (identical(MOS_RELEASE$release, "RELEASE-2026") && file.exists("data/sites/CP
   }
 }
 
+# ---- the floor under a yearly Culex share (culex_share_support) -------------
+# It counts the mosquitoes identified (count / expansionFactor), not the
+# whole-trap catch: 58 caught at expansion 2 is 29 identified, under the floor.
+cx_obs <- function(count, ef) tibble::tibble(is_target = rep(TRUE, length(count)), genus = "Culex",
+                                             scientificName = "Culex tarsalis", count = count, expansionFactor = ef)
+cx29 <- culex_share_support(cx_obs(c(40, 18), c(2, 2)))
+cx30 <- culex_share_support(cx_obs(c(20, 10), c(1, 1)))
+cx1 <- culex_share_support(cx_obs(3, 3))
+cx0 <- culex_share_support(cx_obs(numeric(0), numeric(0)))
+expect(identical(CULEX_SHARE_FLOOR, 30L), "the Culex share floor is 30 mosquitoes identified")
+expect(cx29$n == 29 && !cx29$supported && identical(cx29$note, "thin: share rests on 29 mosquitoes (needs 30)"),
+       "58 caught at expansion 2 are 29 identified: under the floor, and the note says 29")
+expect(cx30$n == 30 && cx30$supported && identical(cx30$note, ""), "30 mosquitoes identified reach the floor, with no note")
+expect(cx1$n == 1 && identical(cx1$note, "thin: share rests on 1 mosquito (needs 30)"), "one mosquito identified reads in the singular")
+expect(cx0$n == 0 && !cx0$supported && identical(cx0$note, ""), "no catch carries no floor note; it has its own")
+
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
 # table, never from a search. Thin years are not used.
@@ -330,4 +346,4 @@ lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
 expect(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
        "label_positions must put the years of close points on different sides")
 
-cat("OK: Mosquito opportunity, zero-catch, expansion, richness, accumulation, season, sampling-note and climate-driver contracts passed.\n")
+cat("OK: Mosquito opportunity, zero-catch, expansion, richness, accumulation, season, Culex share floor, sampling-note and climate-driver contracts passed.\n")
