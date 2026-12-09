@@ -975,9 +975,10 @@ line from the merge `4187c3a`; deleting that line is the fix.
 
 ## 2026-12-09 · [Claude] keyboard focus returns to the control that opened a dialog (America/Phoenix)
 
-`www/dialog-focus.js`, the shared suite block, version 3 (md5 `338865f7e26cdabb3a69d02cb55c52fc`, 3,119 bytes, not edited), loads in the `ui.R` head right after `pincards.js` with the same `asset_url()` cache busting; `ci/phone.mjs` checks it on the openers named in `ci/app.conf` `DIALOG_OPENERS` (`#help`, and `#climDetail` on The Pulse tab) and fails on `b146bd9` with focus on `BODY`.
-`ci/phone.mjs` (md5 `a6fd7e7ec2cceedafa92476f83a0fb97`) and `ci/README.md` (md5 `c436f91815cd881c7283105026b12142`) are the suite template versions (TG-Data-Apps `.claude/neon/ci-template`); with `DIALOG_OPENERS` unset the dialog check does nothing.
+`www/dialog-focus.js`, the shared suite block, version 4 (md5 `8f62d373fa194fc91c31a124a2ef33ed`, 3,865 bytes, not edited), loads in the `ui.R` head right after `pincards.js` with the same `asset_url()` cache busting; `ci/phone.mjs` checks it on the openers named in `ci/app.conf` `DIALOG_OPENERS` (`#help`, and `#climDetail` on The Pulse tab) and fails on `b146bd9` with focus on `BODY`.
+`ci/phone.mjs` (template version 2, md5 `e36cabf38645d40ddc859727a9320336`) and `ci/README.md` (md5 `c436f91815cd881c7283105026b12142`) are the suite template versions (TG-Data-Apps `.claude/neon/ci-template`); with `DIALOG_OPENERS` unset the dialog check does nothing.
 `scripts/check_tab_after_load.mjs` also checks the app's one dialog chain (About this site, then How this site was sampled from inside it, then Escape) at 1440 and 390 px: body `overflow` and `padding-right` empty, an 800 px wheel moves the page 800 px, focus on the About link; on `b146bd9` they are `hidden` and `24px`, the wheel moves 0 px and focus is on `BODY`.
+No dialog here opens from a chart or map mark: a marker opens a Leaflet popup, and the dialogs open from a link or a button. With a mouse, after keyboard focus on an unrelated control and a scroll down (How this site was sampled on The Pulse, About this site from the marker and its popup link), the scroll stays put and focus does not go back to that control, at 1440 and 390 px in Chromium and WebKit; WebKit gives focus to `#main-content` or the map container, the nearest focusable parent of what was clicked.
 
 ## 2026-12-09 · [Claude] a Culex share resting on fewer than 30 mosquitoes identified is thin (America/Phoenix)
 
