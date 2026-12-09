@@ -975,5 +975,6 @@ line from the merge `4187c3a`; deleting that line is the fix.
 
 ## 2026-12-09 · [Claude] keyboard focus returns to the control that opened a dialog (America/Phoenix)
 
-`www/dialog-focus.js`, the shared suite block (md5 `362590c1766591421ef3d73020197f60`, 1,375 bytes, not edited), loads in the `ui.R` head right after `pincards.js` with the same `asset_url()` cache busting; `ci/phone.mjs` checks it on the openers named in `ci/app.conf` `DIALOG_OPENERS` (`#help`, and `#climDetail` on The Pulse tab) and fails on `b146bd9` with focus on `BODY`.
-`ci/phone.mjs` and `ci/README.md` now differ from the suite template (TG-Data-Apps `.claude/neon/ci-template`) until the template takes them; with `DIALOG_OPENERS` unset the new code does nothing.
+`www/dialog-focus.js`, the shared suite block, version 3 (md5 `338865f7e26cdabb3a69d02cb55c52fc`, 3,119 bytes, not edited), loads in the `ui.R` head right after `pincards.js` with the same `asset_url()` cache busting; `ci/phone.mjs` checks it on the openers named in `ci/app.conf` `DIALOG_OPENERS` (`#help`, and `#climDetail` on The Pulse tab) and fails on `b146bd9` with focus on `BODY`.
+`ci/phone.mjs` (md5 `a6fd7e7ec2cceedafa92476f83a0fb97`) and `ci/README.md` (md5 `c436f91815cd881c7283105026b12142`) are the suite template versions (TG-Data-Apps `.claude/neon/ci-template`); with `DIALOG_OPENERS` unset the dialog check does nothing.
+`scripts/check_tab_after_load.mjs` also checks the app's one dialog chain (About this site, then How this site was sampled from inside it, then Escape) at 1440 and 390 px: body `overflow` and `padding-right` empty, an 800 px wheel moves the page 800 px, focus on the About link; on `b146bd9` they are `hidden` and `24px`, the wheel moves 0 px and focus is on `BODY`.
