@@ -102,5 +102,28 @@ if (!is.character(sg) || !setequal(names(sg), signals) || anyNA(sg) || any(!nzch
 stamps <- c(attr(a, "data_through"), attr(a, "thin_rule"), sg, a$note, a$unit)
 if (any(grepl("[0-9]{1,2}:[0-9]{2}", stamps))) fail("a time of day in the file")
 
+# 9. A Culex share resting on fewer than 30 mosquitoes identified that year is
+# thin, value kept, and its note ends with the number ("1 mosquito" in the
+# singular). A year with no catch keeps only its own note, and no other signal
+# carries the clause. STER 2020 rests on 6: its share is thin, its activity
+# rows are not. JORN 2020 rests on 1.
+cx <- a[a$signal == "mosq_culex_share", , drop = FALSE]
+hit <- grepl("share rests on [0-9.]+ mosquito(es)? [(]needs 30[)]$", cx$note)
+if (any(hit & !cx$thin)) fail("a Culex share under the 30-mosquito floor is not thin")
+if (any(hit & is.na(cx$value))) fail("a year with no catch carries the floor note")
+if (any(grepl("share rests on", a$note[a$signal != "mosq_culex_share"], fixed = TRUE))) fail("another signal carries the Culex floor note")
+if (any(grepl("rests on 1 mosquitoes", a$note, fixed = TRUE))) fail("\"1 mosquitoes\" in a note")
+ster <- a[a$site == "STER" & a$year == 2020L, , drop = FALSE]
+sc <- ster[ster$signal == "mosq_culex_share", , drop = FALSE]
+if (nrow(sc) != 1L || !isTRUE(sc$thin) || !isTRUE(sc$value == 0) || !identical(sc$note, "thin: share rests on 6 mosquitoes (needs 30)"))
+  fail("STER 2020's Culex share (0% of 6 mosquitoes) must be thin, value 0, note \"thin: share rests on 6 mosquitoes (needs 30)\"")
+act <- ster[ster$signal %in% c("mosq_activity_night", "mosq_activity_pooled"), , drop = FALSE]
+if (nrow(act) != 2L || any(act$thin) || any(nzchar(act$note))) fail("STER 2020's activity rows must stay not thin, with no note")
+jorn <- cx[cx$site == "JORN" & cx$year == 2020L, , drop = FALSE]
+if (nrow(jorn) != 1L || !endsWith(jorn$note, "; thin: share rests on 1 mosquito (needs 30)")) fail("JORN 2020's share rests on 1 mosquito, in the singular")
+nocatch <- cx[is.na(cx$value), , drop = FALSE]
+if (!nrow(nocatch) || any(!nocatch$thin) || any(!endsWith(nocatch$note, "no catch this year")))
+  fail("a year with no catch must be thin, and its note must end with \"no catch this year\"")
+
 cat(sprintf("OK: data/annual_signals.rds meets neon-annual-signals-v1 (%d rows, %d sites%s).\n", nrow(a),
             length(unique(a$site)), if (!is.na(rebuilt) && nzchar(rebuilt)) ", identical to a rebuild" else ""))

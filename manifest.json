@@ -3109,7 +3109,7 @@
       "checksum": "29d954220463a6b1fcfa1e8b426b167b"
     },
     "data/annual_signals.rds": {
-      "checksum": "e549ffc4f8eb1f788bcf6f5a24f74fe6"
+      "checksum": "bb29676e6a12c82809a59e530ad9a20b"
     },
     "data/climate.rds": {
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
@@ -3424,7 +3424,7 @@
       "checksum": "0107bfecc6837e8389e410e3e4e725d1"
     },
     "R/mos_helpers.R": {
-      "checksum": "b09e7690b31653282f57944118a6f7fe"
+      "checksum": "2958059a2540661506cb3661c27ba5a6"
     },
     "R/mos_release.R": {
       "checksum": "fb62f55649bf42c51cc9b895e5d5d8d3"

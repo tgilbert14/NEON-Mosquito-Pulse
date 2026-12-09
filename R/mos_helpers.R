@@ -209,6 +209,28 @@ genus_share <- function(obs) {
   g <- sp %>% dplyr::group_by(.data$genus) %>% dplyr::summarise(total = sum(.data$.cnt, na.rm = TRUE), .groups = "drop")
   g$share <- round(100 * g$total / sum(g$total), 1); g[order(-g$total), ]
 }
+# The floor under a yearly Culex share. The share is of the whole-trap catch,
+# which can be scaled up from a sorted subsample, so the floor sits on the
+# mosquitoes actually identified: each target record's count divided by its
+# expansionFactor (NEON's individualCount), summed over the year's records. A
+# record without a usable expansionFactor counts as its whole-trap count. Under
+# CULEX_SHARE_FLOOR the share is thin, value kept: with 30, a share of 0% still
+# allows a true share of up to about 10%. Returns that number, whether it
+# reaches the floor, and the note a thin share carries ("" when it does, or
+# when there is no catch, which has its own note).
+CULEX_SHARE_FLOOR <- 30L
+culex_share_support <- function(obs) {
+  sp <- target_only(obs); n <- 0
+  if (!is.null(sp) && nrow(sp)) {
+    cnt <- num(sp$count)
+    ef <- if ("expansionFactor" %in% names(sp)) num(sp$expansionFactor) else rep(NA_real_, nrow(sp))
+    n <- round(sum(ifelse(is.finite(ef) & ef > 0, cnt / ef, cnt), na.rm = TRUE), 6)
+  }
+  ok <- n >= CULEX_SHARE_FLOOR
+  note <- if (ok || !(n > 0)) "" else sprintf("thin: share rests on %s (needs %d)",
+    if (n == 1) "1 mosquito" else paste(fmt_num1(n), "mosquitoes"), CULEX_SHARE_FLOOR)
+  list(n = n, supported = ok, note = note)
+}
 # sex split for one species (or the whole site if sci = NULL)
 sex_split <- function(obs, sci = NULL) {
   d <- target_only(obs); if (!is.null(sci)) d <- d[d$scientificName == sci & !is.na(d$scientificName), , drop = FALSE]
