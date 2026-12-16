@@ -985,3 +985,30 @@ No dialog here opens from a chart or map mark: a marker opens a Leaflet popup, a
 `scripts/build_annual_signals.R` marks a `mosq_culex_share` row thin when the share rests on fewer than 30 mosquitoes identified that year: each target record's whole-trap `count` divided by its `expansionFactor` (`CULEX_SHARE_FLOOR` and `culex_share_support()` in `R/mos_helpers.R`). The value stays; the note gains "thin: share rests on 6 mosquitoes (needs 30)", "1 mosquito" in the singular, after any other note; a year with no catch keeps only "no catch this year". In RELEASE-2026 every year under 30 has an expansion factor of 1, so the scaled count would give the same rows; the two counts part at higher numbers (SRER 2020: 42 identified, 2,040 scaled).
 `data/annual_signals.rds` (md5 `bb29676e6a12c82809a59e530ad9a20b`, three builds with the same bytes) against `b146bd9`: 20 share rows change `note` and 4 of them `thin` (STER 2020, PUUM 2019, PUUM 2020, RMNP 2020); `value`, `effort`, `unit` and every other signal's rows are unchanged, the 5 no-catch rows too; the `thin_rule` attribute gains one sentence. No app view shows a yearly share (`global.R` reads only the night activity rows), so the app is unchanged.
 Checks: `scripts/test_annual_signals.R` check 9 (STER 2020's share thin with its note and its activity rows not thin, JORN 2020 in the singular, the no-catch rows, no other signal with the clause), `scripts/test_helpers.R` (58 caught at expansion 2 are 29 identified and thin, 30 are not, 1 reads in the singular), and the `scripts/verify_bundle.R` oracle, which recounts the identified number as count × proportionIdentified. Copied beside a `b146bd9` archive each fails: the feed test on STER 2020, the helper test with `culex_share_support` missing, the oracle with "Culex share thin flag differs from the oracle".
+
+## 2026-12-15 · [Claude] climate layer 2026-12-15; card statistics checked at 320, 375 and 390 px (America/Phoenix)
+
+Branch `fix/stat-line-breaks` from `master` `4804681`, for a draft pull request. `R/climate.R` (md5 `846fe21e1f6d1747f0d8a24e6c3075b3`) and `scripts/test_climate.R` (md5 `7d518b0a49ecb30d2ce8183a36164d7d`) are copied unedited from the 2026-12-15 layer, and `node ci/manifest.mjs fix` moved the one checksum. `climate_nbsp()` now also binds <, >, ≤ and ≥ and their HTML names beside r and p. The driver table stays 2026-12-4; no number or card line changes. The climate test passes 91 checks with 6 skipped. `server.R` is unchanged: every line on the page that holds an r or p statistic already passes through `climate_nbsp()`.
+
+### Measured
+
+This Mac, R 4.5.2, Playwright 1.62.1 Chromium, 2026-12-15, a `git archive` of `master` against this branch, no NEON token, outside HTTP refused. Each site opened from `?site=` with phone emulation; every tab shown in turn, then How it works and the driver dialog opened. A statistic is r or p, a sign and a value; it splits when the DOM Range from its letter to the end of its value has client rects on more than one line.
+
+| | `master` | branch |
+| --- | --- | --- |
+| r and p statistics at 320, 375 and 390 px (SRER, CPER, OSBS) | 18, 0 split | 18, 0 split |
+| The Pulse tab at every width from 320 to 440 px, step 2 | 366 statistic-widths, 0 split | 366, 0 split |
+| statistics in a dialog, another tab or a note | none | none |
+| console errors | 0 | 0 |
+
+### Found, not changed
+
+CPER's caveat says "p under 0.001", the layer's own wording for a p below 0.001. `climate_nbsp()` leaves "p under" alone by design (its test says so), so the line passes through it and still breaks after the "p" at 320 px (12 of 61 widths from 320 to 440 px: 320 to 324 and 410 to 426), on `master` and on this branch alike. A wrap in the app cannot keep it together; the fix belongs in the layer. It is reported to the lead and not changed here. No other site in this app prints "p under".
+
+### Local
+
+`BOOT_PORT=8514 bash ci/local.sh` passes with Playwright ("phone ok: ?site=SRER, then HARV through the picker, at 390 px; the band named HARV 209 ms after Explore; focus went back to #help, #climDetail after Escape and Close at 1440 px and to #help at 390 px; no update refused").
+
+### Not verified
+
+WebKit and Firefox; a real phone; the deployed app (after the merge, `live` on the merge commit).
